@@ -379,20 +379,39 @@
   }
   var PLACE = ["1.er lugar", "2.º lugar", "3.er lugar"];
   // Panel de detalle de un jugador (podio final): barras, grado y sus decisiones ronda a ronda
-  function playerDetail(p, total, resources, isMe) {
+  function playerDetail(p, total, resources, isMe, rounds) {
     var dg = p.diagnosis || { grade: "B", title: "" };
     var medal = p.rank <= 3 ? " m" + p.rank : "";
     var bars = resources.map(function (res) {
       var v = p.resources[res.id];
       return '<div class="final-bar"><span>' + esc(res.label) + '</span><div class="res-track"><div class="res-fill" style="width:' + v + "%;background:" + barColor(v) + '"></div></div><span class="num">' + v + "</span></div>";
     }).join("");
+    // Decisiones ronda a ronda: resumen de veredictos + una fila desplegable por ronda
+    var VK = { "Óptima": "best", "Aceptable": "ok", "Riesgosa": "risk", "Alto riesgo": "danger" };
+    var ORDER = ["Óptima", "Aceptable", "Riesgosa", "Alto riesgo"];
+    var counts = {};
+    (p.history || []).forEach(function (h) { var k = h.archetype || "Sin decisión"; counts[k] = (counts[k] || 0) + 1; });
+    var sum = ORDER.concat(["Sin decisión"]).filter(function (k) { return counts[k]; }).map(function (k) {
+      return '<span class="hx-sum-i v-' + (VK[k] || "none") + '"><b>' + counts[k] + "</b>" + esc(k) + "</span>";
+    }).join("");
     var hist = (p.history || []).map(function (h) {
-      var st = h.option == null ? null : OPTION_STYLES[h.option];
-      return '<li class="hist-row">' +
-        '<span class="hist-n">' + (h.round + 1) + "</span>" +
-        (st ? '<span class="glyph sm ' + st.cls + '">' + st.glyph + "</span>" : '<span class="glyph sm none">··</span>') +
-        '<span class="hist-txt"><b>' + esc(h.archetype || "Sin decisión") + "</b> " + esc(h.label || "Se acabó el tiempo") + "</span>" +
-        (h.auto ? '<span class="hist-auto" title="No eligió a tiempo: se eligió al azar">azar</span>' : "") + "</li>";
+      var rd = rounds && rounds[h.round];
+      var opt = rd && h.option != null ? rd.options[h.option] : null;
+      var vk = VK[h.archetype] || "none";
+      var fx = opt ? (resources || []).map(function (res) {
+        var v = Number((opt.effects || {})[res.id]) || 0;
+        return '<span class="hx-fx ' + (v < 0 ? "dn" : v > 0 ? "up" : "eq") + '">' + esc(res.label) + " <b>" + (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v) + "</b></span>";
+      }).join("") : "";
+      return '<li><details class="hx v-' + vk + '" data-r="' + h.round + '">' +
+        '<summary><span class="hx-n">' + (h.round + 1) + "</span>" +
+        '<span class="hx-t">' + esc((rd && rd.title) || h.label || "Ronda " + (h.round + 1)) + "</span>" +
+        (h.auto ? '<span class="hist-auto" title="No eligió a tiempo: se eligió al azar">azar</span>' : "") +
+        '<span class="hx-v">' + esc(h.archetype || "Sin decisión") + '</span><span class="hx-chev" aria-hidden="true"></span></summary>' +
+        '<div class="hx-body">' +
+          (h.label ? '<p class="hx-pick"><span>Elegiste</span>' + esc(h.label) + "</p>" : '<p class="hx-pick">Se acabó el tiempo sin elegir: las barras no cambiaron.</p>') +
+          (opt && opt.feedback ? '<p class="hx-why">' + esc(opt.feedback) + "</p>" : "") +
+          (fx ? '<div class="hx-fxs">' + fx + "</div>" : "") +
+        "</div></details></li>";
     }).join("");
     return '<div class="detail-head' + medal + '">' +
       '<span class="detail-av">' + avatarHtml(p.avatar, "xl") + "</span>" +
@@ -404,7 +423,16 @@
       "</div>" +
       '<span class="medal num">' + p.rank + "</span></div>" +
       '<div class="final-bars">' + bars + "</div>" +
-      (hist ? '<ol class="hist">' + hist + "</ol>" : "");
+      (hist ? '<div class="hx-wrap"><div class="hx-head"><span class="hx-title">Decisiones</span><span class="hx-sum">' + sum + "</span></div>" +
+        '<ol class="hx-list">' + hist + "</ol></div>" : "");
+  }
+  // Repinta un panel sin cerrar las rondas que la persona dejó abiertas
+  function setKeepOpen(host, html, sameKey) {
+    var open = host.getAttribute("data-open-key") === sameKey
+      ? Array.prototype.map.call(host.querySelectorAll("details[open]"), function (d) { return d.getAttribute("data-r"); }) : [];
+    host.innerHTML = html;
+    host.setAttribute("data-open-key", sameKey);
+    open.forEach(function (r) { var d = host.querySelector('details[data-r="' + r + '"]'); if (d) d.open = true; });
   }
   // Podio: 2.º · 1.º · 3.º sobre bloques de medalla, con foco y confeti
   function podiumHtml(ranking, selId, meId) {
@@ -486,6 +514,6 @@
     esc: esc, barColor: barColor, gradeCls: gradeCls, avatarHtml: avatarHtml,
     deltaChips: deltaChips, miniBars: miniBars, rankMove: rankMove, rankingRows: rankingRows,
     toast: toast, loadDeck: loadDeck, playerDetail: playerDetail,
-    clockInfo: clockInfo, revealHtml: revealHtml, podiumHtml: podiumHtml, awardsHtml: awardsHtml
+    clockInfo: clockInfo, revealHtml: revealHtml, setKeepOpen: setKeepOpen, podiumHtml: podiumHtml, awardsHtml: awardsHtml
   };
 })(window);

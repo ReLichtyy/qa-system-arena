@@ -965,3 +965,39 @@ html.fit-h700 .rv-why { display: -webkit-box; -webkit-box-orient: vertical; -web
   .topbar .hud { gap: 5px; align-self: center; }
   .topbar .res-track { margin-top: 0; height: 7px; }
 }
+
+/* Resultado final: decisiones ronda a ronda como lista desplegable */
+.hx.v-best, .hx-sum-i.v-best { --vc: var(--ok); }
+.hx.v-ok, .hx-sum-i.v-ok { --vc: var(--o2); }
+.hx.v-risk, .hx-sum-i.v-risk { --vc: var(--warn); }
+.hx.v-danger, .hx-sum-i.v-danger { --vc: var(--bad); }
+.hx.v-none, .hx-sum-i.v-none { --vc: var(--dim); }
+.hx-wrap { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.hx-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.hx-title { font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.hx-sum { display: flex; gap: 6px; flex-wrap: wrap; }
+.hx-sum-i { display: inline-flex; align-items: baseline; gap: 5px; font-size: 0.72rem; font-weight: 700; color: var(--vc); padding: 3px 10px; border-radius: 99px;
+  background: color-mix(in srgb, var(--vc) 12%, transparent); border: 1px solid color-mix(in srgb, var(--vc) 40%, transparent); }
+.hx-sum-i b { font-family: "JetBrains Mono", monospace; font-size: 0.85rem; }
+.hx-list { list-style: none; margin: 0; padding: 0 2px 2px 0; display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.hx { border-radius: 12px; background: var(--bg-2); border: 1px solid var(--line); border-left: 3px solid var(--vc); transition: background var(--dur), border-color var(--dur); }
+.hx:hover { border-color: color-mix(in srgb, var(--vc) 45%, var(--line)); border-left-color: var(--vc); }
+.hx[open] { background: color-mix(in srgb, var(--vc) 8%, var(--bg-2)); border-color: color-mix(in srgb, var(--vc) 45%, var(--line)); border-left-color: var(--vc); }
+.hx summary { list-style: none; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto auto; align-items: center; gap: 10px; padding: clamp(7px, calc(var(--vh) * 1.2), 10px) 12px; cursor: pointer; border-radius: 12px; }
+.hx summary::-webkit-details-marker { display: none; }
+.hx summary:focus-visible { outline: 2px solid var(--o2); outline-offset: 2px; }
+.hx-n { font-family: "JetBrains Mono", monospace; font-weight: 800; color: var(--dim); text-align: right; font-size: 0.8rem; }
+.hx-t { font-weight: 700; font-size: clamp(0.8rem, calc(var(--vh) * 1.9), 0.92rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hx-v { font-size: 0.64rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--vc); padding: 2px 8px; border-radius: 99px; background: color-mix(in srgb, var(--vc) 14%, transparent); white-space: nowrap; }
+.hx-chev { width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg) translate(-2px, -2px); transition: transform var(--dur) var(--ease-out); }
+.hx[open] .hx-chev { transform: rotate(-135deg) translate(-1px, -1px); }
+.hx-body { padding: 0 14px 12px 42px; display: flex; flex-direction: column; gap: 8px; animation: rv-in 0.3s var(--ease-out) both; }
+.hx-pick { margin: 0; font-size: 0.88rem; font-weight: 700; line-height: 1.35; }
+.hx-pick span { display: block; font-size: 0.64rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin-bottom: 2px; }
+.hx-why { margin: 0; font-size: 0.82rem; line-height: 1.45; color: var(--muted); }
+.hx-fxs { display: flex; gap: 6px; flex-wrap: wrap; }
+.hx-fx { font-size: 0.72rem; font-weight: 700; color: var(--muted); padding: 3px 9px; border-radius: 8px; background: rgba(18, 19, 43, 0.6); border: 1px solid var(--line); }
+.hx-fx b { font-family: "JetBrains Mono", monospace; margin-left: 2px; }
+.hx-fx.dn { border-color: rgba(255, 92, 108, 0.45); } .hx-fx.dn b { color: var(--bad); }
+.hx-fx.up b { color: var(--ok); }
+@media (max-width: 820px) { .final-you .hx-wrap { display: none; } }

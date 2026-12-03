@@ -75,6 +75,7 @@
     $("hAuto").setAttribute("aria-pressed", s.autoAdvance !== false);
     $("btnView").classList.toggle("hidden", !live);
     $("btnView").textContent = "Entre rondas: " + (between === "ranking" ? "ranking" : "respuestas");
+    if (s.phase !== "FINISHED") autoPodium.shown = false;
     if (s.phase === "LOBBY") renderLobby(s);
     else if (s.phase === "FINISHED") renderFinal(s);
     else if (s.phase === "REVEAL" && between === "ranking") renderBoard(s);
@@ -206,16 +207,28 @@
     tickTimer();
   }
 
+  // Al terminar: el podio aparece solo en pantalla completa unos segundos y luego vuelve a la vista normal
+  var autoPodium = { shown: false, timer: 0 };
+  function autoPodiumFS() {
+    if (autoPodium.shown) return;
+    autoPodium.shown = true;
+    setTimeout(function () {
+      if (!state || state.phase !== "FINISHED") return;
+      openPodiumFS();
+      autoPodium.timer = setTimeout(closePodiumFS, 7000);
+    }, 400);
+  }
   function renderFinal(s) {
+    autoPodiumFS();
     show("bFinal");
     var r = s.ranking;
     if (!selectedId || !r.some(function (p) { return p.playerId === selectedId; })) selectedId = r[0] && r[0].playerId;
     var sel = r.filter(function (p) { return p.playerId === selectedId; })[0];
-    $("finalYou").innerHTML = sel
-      ? C.playerDetail(sel, r.length, s.resources, false) + '<div class="detail-foot">' +
+    C.setKeepOpen($("finalYou"), sel
+      ? C.playerDetail(sel, r.length, s.resources, false, (window.QAFORGE_SCENARIOS || {}).rounds) + '<div class="detail-foot">' +
         (r[0] && sel.playerId !== r[0].playerId ? '<button type="button" class="btn" data-pid="' + esc(r[0].playerId) + '">Volver al 1.er lugar</button>' : "") +
         '<span class="detail-hint">Toca cualquier personaje para ver su resultado</span></div>'
-      : "<h2>Sin jugadores</h2>";
+      : "<h2>Sin jugadores</h2>", sel ? sel.playerId : "");
     paintPodium($("podium"), r, false);
     var akey = r.slice(0, 3).map(function (p) { return p.playerId; }).join("|");
     if ($("awards").getAttribute("data-key") !== akey) { $("awards").setAttribute("data-key", akey); $("awards").innerHTML = C.awardsHtml(s.awards); }
@@ -244,6 +257,7 @@
     if (document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(function () {});
   }
   function closePodiumFS() {
+    clearTimeout(autoPodium.timer);
     $("podiumFS").classList.add("hidden");
     if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {});
   }

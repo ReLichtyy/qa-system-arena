@@ -179,6 +179,7 @@
     if (!s) return;
     var mine = me();
     hud(s.phase !== "LOBBY", mine);
+    if (s.phase !== "FINISHED") autoPodium.shown = false;
     if (s.phase === "LOBBY") renderLobby(s);
     else if (s.phase === "FINISHED") renderFinal(s, mine);
     else renderRound(s, mine);
@@ -448,7 +449,19 @@
   }
 
   // ---------- Final ----------
+  // Al terminar: el podio aparece solo en pantalla completa unos segundos y luego vuelve a la vista normal
+  var autoPodium = { shown: false, timer: 0 };
+  function autoPodiumFS() {
+    if (autoPodium.shown) return;
+    autoPodium.shown = true;
+    setTimeout(function () {
+      if (!state || state.phase !== "FINISHED") return;
+      openPodiumFS();
+      autoPodium.timer = setTimeout(closePodiumFS, 7000);
+    }, 400);
+  }
   function renderFinal(s, mine) {
+    autoPodiumFS();
     showScreen("scFinal");
     var r = s.ranking;
     // Siempre arranca mostrando al 1.er lugar; abajo, el botón para ver el tuyo
@@ -461,9 +474,9 @@
         : '<button type="button" class="btn primary" data-pid="' + esc(myId) + '">Ver mi resultado · #' + mine.rank + "</button>" + '<span class="detail-hint">o toca cualquier personaje</span>';
       if (sel && sel.playerId === myId && r[0].playerId !== myId) foot = foot.replace("Ganaste la partida.", "Toca a otra persona para comparar.");
     }
-    $("finalYou").innerHTML = sel
-      ? C.playerDetail(sel, r.length, s.resources, sel.playerId === myId) + '<div class="detail-foot">' + foot + "</div>"
-      : "<h2>Partida terminada</h2><p class='final-diag'>Espera la próxima partida.</p>";
+    C.setKeepOpen($("finalYou"), sel
+      ? C.playerDetail(sel, r.length, s.resources, sel.playerId === myId, deck && deck.rounds) + '<div class="detail-foot">' + foot + "</div>"
+      : "<h2>Partida terminada</h2><p class='final-diag'>Espera la próxima partida.</p>", sel ? sel.playerId : "");
     paintPodium($("podium"), r, false);
     var akey = r.slice(0, 3).map(function (p) { return p.playerId; }).join("|");
     if ($("awards").getAttribute("data-key") !== akey) { $("awards").setAttribute("data-key", akey); $("awards").innerHTML = C.awardsHtml(s.awards); }
@@ -498,6 +511,7 @@
     if (document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(function () {});
   }
   function closePodiumFS() {
+    clearTimeout(autoPodium.timer);
     $("podiumFS").classList.add("hidden");
     if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {});
   }
