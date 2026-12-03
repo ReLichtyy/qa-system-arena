@@ -21,7 +21,6 @@
   var myVote = loadVote();    // { key, idx }
   var avatar = loadAvatar();
   var renderedKey = "";
-  var lastRevealKey = "";
   var timerId = null;
   var selectedId = null;      // jugador seleccionado en el podio final
 
@@ -91,10 +90,9 @@
   function leave() {
     if (!joined && !editing) return;
     joined = false; editing = false;
-    renderedKey = ""; lastRevealKey = ""; selectedId = null;
+    renderedKey = ""; selectedId = null;
     try { sessionStorage.removeItem("qa_arena_joined"); } catch (e) {}
     toggleDrawer(false);
-    $("caseModal").classList.add("hidden");
     clearInterval(timerId);
     if (mode === "server") sock.reconnect({ type: "WATCH" });
     else { if (room) room.destroy(); room = null; state = null; }
@@ -111,7 +109,7 @@
 
   // ---------- Conexión ----------
   function setConn(kind, text) {
-    $("conn").className = "conn " + kind;
+    $("conn").className = "conn " + kind + (kind === "online" ? " hidden" : "");
     $("connText").textContent = text;
   }
   function startLocal() {
@@ -197,27 +195,23 @@
           '</span><b id="rv-' + r.id + '"></b></div><div class="res-track"><div class="res-fill" id="rf-' + r.id + '"></div></div></div>';
       }).join("");
     }
+    var showFx = state && state.phase === "REVEAL" && mine.lastChoice != null && state.round;
+    var fxs = showFx ? (state.round.options[mine.lastChoice] || {}).effects || {} : {};
     deck.resources.forEach(function (r) {
       var v = mine.resources[r.id];
-      $("rv-" + r.id).textContent = v;
+      var d = Number(fxs[r.id]) || 0;
+      var lost = d < 0 ? Math.min(100 - v, -d) : 0;
+      $("rv-" + r.id).innerHTML = v + (d ? '<span class="res-d ' + (d > 0 ? "up" : "down") + '">' + (d > 0 ? "+" : "−") + Math.abs(d) + "</span>" : "");
+      var tr = $("res-" + r.id).querySelector(".res-track");
+      tr.style.setProperty("--v", v + "%");
+      tr.style.setProperty("--lost", lost + "%");
+      tr.classList.toggle("has-loss", lost > 0);
       $("rf-" + r.id).style.width = v + "%";
       $("rf-" + r.id).style.backgroundColor = C.barColor(v);
       $("res-" + r.id).classList.toggle("alert", v < 20);
     });
     $("scorePill").textContent = mine.score + " pts";
   }
-  function popDeltas(effects) {
-    deck.resources.forEach(function (r) {
-      var d = Number((effects || {})[r.id]) || 0;
-      if (!d) return;
-      var el = document.createElement("span");
-      el.className = "pop " + (d > 0 ? "up" : "down");
-      el.textContent = (d > 0 ? "+" : "") + d;
-      $("res-" + r.id).appendChild(el);
-      setTimeout(function () { el.remove(); }, 1900);
-    });
-  }
-
   // ---------- Lobby ----------
   function renderLobby(s) {
     showScreen("scLobby");
@@ -260,11 +254,6 @@
 
     if (renderedKey !== key) {
       renderedKey = key;
-      $("steps").innerHTML = Array.apply(null, { length: s.totalRounds }).map(function (_, i) {
-        return '<i class="' + (i < s.roundIndex ? "done" : i === s.roundIndex ? "now" : "") + '"></i>';
-      }).join("");
-      $("qNum").textContent = "Ronda " + (s.roundIndex + 1) + " de " + s.totalRounds;
-      $("qTag").textContent = r.tag || "";
       $("qTitle").textContent = r.title;
       $("qPrompt").textContent = r.prompt;
       var hasCode = !!r.code;
@@ -273,13 +262,18 @@
       if (hasCode) $("qCode").innerHTML = highlight(r.code);
       $("options").innerHTML = r.options.map(function (o, i) {
         var st = C.OPTION_STYLES[i];
-        return '<button type="button" class="opt ' + st.cls + '" data-i="' + i + '" data-g="' + st.glyph + '">' +
-          '<span class="opt-top"><span class="glyph" aria-hidden="true">' + st.glyph + '</span><span class="opt-title">' + esc(o.label) + '</span><span class="opt-key" aria-hidden="true">' + (i + 1) + "</span></span>" +
-          '<span class="opt-text">' + esc(o.text) + "</span>" +
+        return '<button type="button" class="opt ' + st.cls + '" data-i="' + i + '" aria-keyshortcuts="' + (i + 1) + '">' +
+          '<span class="opt-top"><span class="glyph" aria-hidden="true">' + st.glyph + '</span><span class="opt-title">' + esc(o.label) + "</span></span>" +
           '<span class="opt-tools">' + (o.tools || []).map(function (t) { return '<span class="tool">' + esc(t) + "</span>"; }).join("") + "</span>" +
           '<span class="opt-reveal"></span></button>';
       }).join("");
     }
+
+    $("scRound").classList.toggle("is-reveal", reveal);
+    $("question").classList.toggle("hidden", reveal);
+    $("options").classList.toggle("hidden", reveal);
+    $("revealView").classList.toggle("hidden", !reveal);
+    if (reveal) renderReveal(s, r, mine, key);
 
     var opts = $("options");
     var buttons = opts.querySelectorAll(".opt");
@@ -307,19 +301,67 @@
       }
     });
 
-    if (reveal && lastRevealKey !== key) {
-      lastRevealKey = key;
-      if (mine && mine.lastChoice != null) popDeltas(r.options[mine.lastChoice].effects);
-    }
     renderStrip(s, mine, votedIdx);
     tickTimer();
   }
 
+  // Fin de ronda: tu decisión en grande (veredicto, explicación, downgrades) + lo que eligió la sala
+  var BUG = '<svg class="ic-bug" aria-hidden="true"><use href="#ic-bug"/></svg>';
+  var VERDICT = { "Óptima": "best", "Aceptable": "ok", "Riesgosa": "risk", "Alto riesgo": "danger" };
+  function renderReveal(s, r, mine, key) {
+    var host = $("revealView");
+    var dist = s.distribution || [];
+    var picked = mine && mine.lastChoice != null ? mine.lastChoice : null;
+    var rk = key + "|" + picked + "|" + dist.map(function (d) { return d.count; }).join(",") + "|" + (mine ? mine.score : "");
+    if (host.getAttribute("data-k") === rk) return;
+    host.setAttribute("data-k", rk);
+
+    var crises = (mine && mine.lastCrises) || [];
+    var alert = crises.length
+      ? '<div class="rv-alert" role="alert"><span class="rv-alert-ic">' + BUG + '</span><div class="grow"><b>Incidente: ' + esc(crises.join(" · ")) +
+        "</b><small>" + (crises.length === 1 ? "Una de tus barras llegó a 0." : "Varias de tus barras llegaron a 0.") + "</small></div>" +
+        '<span class="rv-pen">\u2212' + 200 * crises.length + " pts</span></div>"
+      : "";
+
+    var mineHtml;
+    if (picked != null) {
+      var o = r.options[picked];
+      var st = C.OPTION_STYLES[picked];
+      var vk = VERDICT[o.archetype] || "ok";
+      var imp = deck.resources.map(function (res) {
+        var v = Number((o.effects || {})[res.id]) || 0;
+        var cls = v < 0 ? "dn" : v > 0 ? "up" : "eq";
+        return '<div class="imp ' + cls + '"><small>' + esc(res.label) + "</small><b>" + (v < 0 ? BUG + "\u2212" + Math.abs(v) : v > 0 ? "\u25B2+" + v : "0") +
+          "</b><em>" + (v < 0 ? "Downgrade" : v > 0 ? "Mejora" : "Sin cambio") + "</em></div>";
+      }).join("");
+      mineHtml = '<div class="rv-mine ' + st.cls + '">' +
+        '<span class="rv-lbl">' + (mine.lastAuto ? '<span class="auto-tag">Se acabó el tiempo · elegido al azar</span>' : "Tu decisión") + "</span>" +
+        "<h3>" + esc(o.label) + "</h3>" +
+        '<span class="verdict v-' + vk + '">' + (vk === "risk" || vk === "danger" ? BUG : vk === "best" ? "\u2713" : "") + esc(o.archetype || "") + "</span>" +
+        '<p class="rv-why">' + esc(o.feedback || "") + "</p>" +
+        '<div class="impact">' + imp + "</div></div>";
+    } else {
+      mineHtml = '<div class="rv-mine none"><span class="rv-lbl">Tu decisión</span><h3>Se acabó el tiempo</h3>' +
+        '<p class="rv-why">No elegiste en esta ronda, así que tus barras no cambiaron.</p></div>';
+    }
+
+    var rows = r.options.map(function (o, i) {
+      var st = C.OPTION_STYLES[i];
+      var d = dist[i] || { pct: 0, count: 0 };
+      var best = o.archetype === "Óptima";
+      var tag = best ? '<span class="tagm best">\u2713 Mejor camino</span>' : i === picked ? '<span class="tagm you">Tú</span>' : "";
+      return '<div class="rrow ' + st.cls + (best ? " best" : "") + (i === picked ? " me" : "") + '" title="' + esc(o.label) + '">' +
+        '<span class="glyph" aria-hidden="true">' + st.glyph + '</span><span class="rr-t">' + esc(o.archetype || "") + tag + "</span>" +
+        '<span class="rr-pc">' + d.pct + '%</span><span class="rr-bar"><i style="width:' + d.pct + '%"></i></span></div>';
+    }).join("");
+
+    host.innerHTML = alert + '<div class="rv-grid">' + mineHtml +
+      '<div class="rv-room"><span class="rv-lbl">Qué eligió la sala</span>' + rows + "</div></div>";
+  }
+
   function renderStrip(s, mine, votedIdx) {
-    var r = s.round;
     var el = $("strip");
-    var players = s.ranking;
-    var votedCount = players.filter(function (p) { return p.voted; }).length;
+    el.classList.remove("hidden", "mini");
     if (s.phase === "DECISION" && s.paused && votedIdx == null) {
       el.innerHTML = '<div class="grow"><div class="strip-title">Reloj en pausa</div><div class="strip-sub">' +
         (mode === "local" ? "Continúa cuando quieras: el tiempo que queda no se pierde." : "Puedes leer el caso con calma. Las respuestas se abren cuando el presentador continúe.") + "</div></div>" +
@@ -329,17 +371,10 @@
       return;
     }
     if (s.phase === "DECISION") {
-      var voters = players.filter(function (p) { return p.voted; }).slice(0, 8).map(function (p) { return Av.html(p.avatar, "", false); }).join("");
-      var allIn = votedCount === players.length;
-      if (votedIdx != null) {
-        el.innerHTML = '<div class="grow"><div class="strip-title">' + (allIn ? "Todos decidieron" : s.paused ? "Decisión enviada · reloj en pausa" : "Decisión enviada") + '</div><div class="strip-sub">' +
-          (allIn ? "Revelando los efectos de cada camino…" : "Faltan " + (players.length - votedCount) + " por decidir. Si todos responden antes, se revela de inmediato.") + "</div></div>" +
-          '<div class="voters">' + voters + "<small>" + votedCount + "/" + players.length + "</small></div>" +
-          '<div class="strip-clock" aria-live="off"><b id="stripSec">–</b><span>s</span></div>' + localPause(s);
-      } else {
-        el.innerHTML = '<div class="grow"><div class="strip-title">Elige un camino</div><div class="strip-sub">No hay respuestas malas: cada opción cambia distinto tus barras. Responder rápido suma bonus. Teclas <kbd>1</kbd>–<kbd>4</kbd></div></div>' +
-          '<div class="voters">' + voters + "<small>" + votedCount + "/" + players.length + " decidieron</small></div>" + localPause(s);
-      }
+      // Durante la decisión no hay franja: el tiempo vive en el anillo. En práctica local solo queda el botón de pausa.
+      el.classList.toggle("hidden", mode !== "local");
+      el.classList.toggle("mini", mode === "local");
+      el.innerHTML = mode === "local" ? '<span class="grow"></span>' + localPause(s) : "";
       bindLocalControls();
       return;
     }
@@ -354,15 +389,11 @@
         '<button class="btn primary" id="btnNext" type="button">' + (last ? "Ver podio" : "Siguiente") + "</button>"
       : "");
     if (mine && mine.lastChoice != null) {
-      var o = r.options[mine.lastChoice];
       var d = mine.lastDelta || 0;
-      el.innerHTML = '<div class="grow"><div class="strip-title">' + (mine.lastAuto ? '<span class="auto-tag">Se acabó el tiempo · elegido al azar</span> ' : "") + esc(o.archetype || o.label) +
-        (mine.lastCrises && mine.lastCrises.length ? ' <span class="crisis">· Incidente: ' + esc(mine.lastCrises.join(", ")) + "</span>" : "") +
-        '</div><div class="strip-sub">' + esc(o.feedback || "") + "</div></div>" +
-        '<span class="pts ' + (d >= 0 ? "pos" : "neg") + '">' + (d >= 0 ? "+" : "") + d + "</span>" +
-        '<span class="strip-sub">Puesto ' + mine.rank + " " + C.rankMove(mine.rankMove || 0) + "</span>" + action;
+      el.innerHTML = '<span class="pts ' + (d >= 0 ? "pos" : "neg") + '">' + (d >= 0 ? "+" : "\u2212") + Math.abs(d) + " pts</span>" +
+        '<span class="grow strip-sub">Puesto ' + mine.rank + " " + C.rankMove(mine.rankMove || 0) + "</span>" + action;
     } else {
-      el.innerHTML = '<div class="grow"><div class="strip-title">Se acabó el tiempo</div><div class="strip-sub">No elegiste en esta ronda, así que tus barras no cambiaron.</div></div>' + action;
+      el.innerHTML = '<span class="grow strip-sub">Sin cambios en esta ronda</span>' + action;
     }
     bindLocalControls();
   }
@@ -415,18 +446,6 @@
     cd.className = "countdown k-" + kind + (t.classList.contains("urgent") ? " urgent" : "");
     if (ss) ss.textContent = sec;
   }
-
-  // ---------- Caso completo ----------
-  $("btnMore").onclick = function () {
-    if (!state || !state.round) return;
-    $("caseTitle").textContent = state.round.title;
-    $("casePrompt").textContent = state.round.prompt;
-    $("caseCode").classList.toggle("hidden", !state.round.code);
-    if (state.round.code) $("caseCode").innerHTML = highlight(state.round.code);
-    $("caseModal").classList.remove("hidden");
-    $("btnCloseCase").focus();
-  };
-  $("btnCloseCase").onclick = function () { $("caseModal").classList.add("hidden"); };
 
   // ---------- Final ----------
   function renderFinal(s, mine) {
@@ -535,7 +554,7 @@
   // ---------- Teclado ----------
   document.addEventListener("keydown", function (e) {
     if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
-    if (e.key === "Escape") { toggleDrawer(false); $("caseModal").classList.add("hidden"); closePodiumFS(); return; }
+    if (e.key === "Escape") { toggleDrawer(false); closePodiumFS(); return; }
     if ((e.key === "f" || e.key === "F") && state && state.phase === "FINISHED") { openPodiumFS(); return; }
     if (e.key === "r" || e.key === "R") { toggleDrawer(); return; }
     if (!state || !joined) return;
