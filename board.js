@@ -211,21 +211,48 @@
     var r = s.ranking;
     if (!selectedId || !r.some(function (p) { return p.playerId === selectedId; })) selectedId = r[0] && r[0].playerId;
     var sel = r.filter(function (p) { return p.playerId === selectedId; })[0];
-    $("finalYou").innerHTML = sel ? C.playerDetail(sel, r.length, s.resources, false) : "<h2>Sin jugadores</h2>";
-    // El podio se construye una vez (para que la animación de subida no se repita al seleccionar)
-    var podKey = r.slice(0, 3).map(function (p) { return p.playerId + p.score; }).join("|");
-    if ($("podium").getAttribute("data-key") === podKey) {
-      Array.prototype.forEach.call($("podium").children, function (el) { el.classList.toggle("sel", el.getAttribute("data-pid") === selectedId); });
-    } else $("podium").setAttribute("data-key", podKey), $("podium").innerHTML = r.slice(0, 3).map(function (p, i) {
-      return '<button type="button" class="pod p' + (i + 1) + (p.playerId === selectedId ? " sel" : "") + '" data-pid="' + esc(p.playerId) + '" aria-label="Ver resultado de ' + esc(p.avatar.name) + '">' +
-        '<span class="bob">' + Av.html(p.avatar, "xl") + '</span><span class="pod-name">' + esc(p.avatar.name) + "</span>" +
-        '<span class="pod-block"><b>' + (i + 1) + "</b><span>" + p.score + " pts · " + esc(p.diagnosis ? p.diagnosis.grade : "") + "</span></span></button>";
-    }).join("");
-    if (!$("awards").children.length || $("podium").getAttribute("data-key") !== $("awards").getAttribute("data-key")) $("awards").setAttribute("data-key", podKey), $("awards").innerHTML = (s.awards || []).map(function (a) {
-      return '<div class="award"><div class="award-title">' + a.icon + " " + esc(a.title) + '</div><div class="award-win">' + esc(a.winnerName) + '</div><div class="award-val">' + esc(a.value) + "</div></div>";
-    }).join("");
-    $("finalList").innerHTML = C.rankingRows(r.slice(3), s.resources, null, 0, selectedId, true);
+    $("finalYou").innerHTML = sel
+      ? C.playerDetail(sel, r.length, s.resources, false) + '<div class="detail-foot">' +
+        (r[0] && sel.playerId !== r[0].playerId ? '<button type="button" class="btn" data-pid="' + esc(r[0].playerId) + '">Volver al 1.er lugar</button>' : "") +
+        '<span class="detail-hint">Toca cualquier personaje para ver su resultado</span></div>'
+      : "<h2>Sin jugadores</h2>";
+    paintPodium($("podium"), r, false);
+    var akey = r.slice(0, 3).map(function (p) { return p.playerId; }).join("|");
+    if ($("awards").getAttribute("data-key") !== akey) { $("awards").setAttribute("data-key", akey); $("awards").innerHTML = C.awardsHtml(s.awards); }
+    $("finalList").innerHTML = C.rankingRows(r.slice(3, 9), s.resources, null, 0, selectedId, true);
+    if (!$("podiumFS").classList.contains("hidden")) paintPodium($("podiumBig"), r, true);
   }
+  function paintPodium(host, r, big) {
+    var key = r.slice(0, 3).map(function (p) { return p.playerId + p.score; }).join("|");
+    if (host.getAttribute("data-key") === key) {
+      Array.prototype.forEach.call(host.querySelectorAll(".pod"), function (el) { el.classList.toggle("sel", !big && el.getAttribute("data-pid") === selectedId); });
+      return;
+    }
+    host.setAttribute("data-key", key);
+    host.innerHTML = C.podiumHtml(r, big ? null : selectedId, null);
+    if (big) $("podiumBigRest").innerHTML = r.slice(3, 8).map(function (p) {
+      return '<li><span class="num">' + p.rank + "</span>" + Av.html(p.avatar, "sm", false) + "<b>" + esc(p.avatar.name) + '</b><span class="num">' + p.score + "</span></li>";
+    }).join("");
+  }
+  function openPodiumFS() {
+    if (!state || state.phase !== "FINISHED") return;
+    $("podiumBig").removeAttribute("data-key");
+    paintPodium($("podiumBig"), state.ranking, true);
+    $("podiumFS").classList.remove("hidden");
+    if (document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(function () {});
+  }
+  function closePodiumFS() {
+    $("podiumFS").classList.add("hidden");
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {});
+  }
+  $("btnPodiumFS").onclick = openPodiumFS;
+  $("btnPodiumClose").onclick = closePodiumFS;
+  // Salir de pantalla completa (Esc del navegador) cierra el podio, solo si llegó a entrar
+  var fsEntered = false;
+  document.addEventListener("fullscreenchange", function () {
+    if (document.fullscreenElement) fsEntered = true;
+    else if (fsEntered) { fsEntered = false; $("podiumFS").classList.add("hidden"); }
+  });
   $("bFinal").addEventListener("click", function (e) {
     var b = e.target.closest("[data-pid]");
     if (!b || !state) return;
@@ -265,8 +292,9 @@
   };
   document.addEventListener("keydown", function (e) {
     if (e.target && e.target.tagName === "INPUT") return;
-    if (e.key === "Escape") $("hostModal").classList.add("hidden");
+    if (e.key === "Escape") { $("hostModal").classList.add("hidden"); closePodiumFS(); }
     if (!state) return;
+    if ((e.key === "f" || e.key === "F") && state.phase === "FINISHED") { openPodiumFS(); return; }
     if (e.key === "v" || e.key === "V") { toggleView(); return; }
     if (!isHost) return;
     if (e.key === "p" || e.key === "P" || e.key === " ") {

@@ -377,12 +377,14 @@
         "</button></li>";
     }).join("");
   }
+  var PLACE = ["1.er lugar", "2.º lugar", "3.er lugar"];
   // Panel de detalle de un jugador (podio final): barras, grado y sus decisiones ronda a ronda
   function playerDetail(p, total, resources, isMe) {
     var dg = p.diagnosis || { grade: "B", title: "" };
+    var medal = p.rank <= 3 ? " m" + p.rank : "";
     var bars = resources.map(function (res) {
       var v = p.resources[res.id];
-      return '<div class="final-bar"><span>' + esc(res.label) + '</span><div class="res-track"><div class="res-fill" style="width:' + v + "%;background:" + barColor(v) + '"></div></div><span class="mono">' + v + "</span></div>";
+      return '<div class="final-bar"><span>' + esc(res.label) + '</span><div class="res-track"><div class="res-fill" style="width:' + v + "%;background:" + barColor(v) + '"></div></div><span class="num">' + v + "</span></div>";
     }).join("");
     var hist = (p.history || []).map(function (h) {
       var st = h.option == null ? null : OPTION_STYLES[h.option];
@@ -392,13 +394,45 @@
         '<span class="hist-txt"><b>' + esc(h.archetype || "Sin decisión") + "</b> " + esc(h.label || "Se acabó el tiempo") + "</span>" +
         (h.auto ? '<span class="hist-auto" title="No eligió a tiempo: se eligió al azar">azar</span>' : "") + "</li>";
     }).join("");
-    return '<div class="detail-head">' + avatarHtml(p.avatar, "xl") +
-      '<div class="detail-id"><div class="detail-name">' + esc(p.avatar && p.avatar.name) + (isMe ? " <small>tú</small>" : "") + "</div>" +
-      '<div class="detail-rank"><span class="big-rank">#' + p.rank + " <small>de " + total + "</small></span>" +
-      '<span class="mono detail-score">' + p.score + " pts</span></div>" +
-      '<span class="grade ' + gradeCls(dg.grade) + '">' + esc(dg.grade) + " · " + esc(dg.title) + "</span></div></div>" +
+    return '<div class="detail-head' + medal + '">' +
+      '<span class="detail-av">' + avatarHtml(p.avatar, "xl") + "</span>" +
+      '<div class="detail-id">' +
+        '<span class="detail-kicker">' + (PLACE[p.rank - 1] || p.rank + ".º lugar") + " · de " + total + "</span>" +
+        '<div class="detail-name">' + esc(p.avatar && p.avatar.name) + (isMe ? " <small>tú</small>" : "") + "</div>" +
+        '<div class="detail-meta"><span class="num detail-score">' + p.score + "<small>pts</small></span>" +
+        '<span class="grade ' + gradeCls(dg.grade) + '">' + esc(dg.grade) + " · " + esc(dg.title) + "</span></div>" +
+      "</div>" +
+      '<span class="medal num">' + p.rank + "</span></div>" +
       '<div class="final-bars">' + bars + "</div>" +
       (hist ? '<ol class="hist">' + hist + "</ol>" : "");
+  }
+  // Podio: 2.º · 1.º · 3.º sobre bloques de medalla, con foco y confeti
+  function podiumHtml(ranking, selId, meId) {
+    var pods = ranking.slice(0, 3).map(function (p, i) {
+      var dg = p.diagnosis || { grade: "" };
+      return '<button type="button" class="pod p' + (i + 1) + (p.playerId === selId ? " sel" : "") + (p.playerId === meId ? " me" : "") +
+        '" data-pid="' + esc(p.playerId) + '" aria-label="Ver resultado de ' + esc(p.avatar.name) + ", " + PLACE[i] + '">' +
+        '<span class="pod-av">' + avatarHtml(p.avatar, "", true) + "</span>" +
+        '<span class="pod-name">' + esc(p.avatar.name) + (p.playerId === meId ? " <small>tú</small>" : "") + "</span>" +
+        '<span class="pod-pts num">' + p.score + "<small>pts · " + esc(dg.grade) + "</small></span>" +
+        '<span class="pod-block"><b class="num">' + (i + 1) + "</b></span></button>";
+    }).join("");
+    return '<span class="spot" aria-hidden="true"></span>' + confettiHtml(26) + pods;
+  }
+  function confettiHtml(n) {
+    var cols = ["var(--o1)", "var(--o2)", "var(--o3)", "var(--o4)", "var(--ok)", "#FFD23F"];
+    var out = "";
+    for (var i = 0; i < n; i++) {
+      var x = (i * 37 + 11) % 100, d = (i * 0.29) % 3.4, dur = 3.2 + (i % 5) * 0.55, rot = (i * 47) % 360;
+      out += '<i style="left:' + x + "%;background:" + cols[i % cols.length] + ";animation-delay:" + d.toFixed(2) + "s;animation-duration:" + dur.toFixed(2) + "s;--r:" + rot + 'deg"></i>';
+    }
+    return '<span class="confetti" aria-hidden="true">' + out + "</span>";
+  }
+  function awardsHtml(awards) {
+    return (awards || []).map(function (a) {
+      return '<div class="award"><span class="award-ico" aria-hidden="true">' + a.icon + '</span><div class="award-body"><div class="award-title">' + esc(a.title) +
+        '</div><div class="award-win">' + esc(a.winnerName) + '</div></div><span class="award-val num">' + esc(String(a.value).replace("/100", "")) + "</span></div>";
+    }).join("");
   }
   // Reloj activo de la sala: tiempo para decidir o cuenta a la siguiente ronda. Congelado si está en pausa.
   function clockInfo(s, now) {
@@ -452,6 +486,6 @@
     esc: esc, barColor: barColor, gradeCls: gradeCls, avatarHtml: avatarHtml,
     deltaChips: deltaChips, miniBars: miniBars, rankMove: rankMove, rankingRows: rankingRows,
     toast: toast, loadDeck: loadDeck, playerDetail: playerDetail,
-    clockInfo: clockInfo, revealHtml: revealHtml
+    clockInfo: clockInfo, revealHtml: revealHtml, podiumHtml: podiumHtml, awardsHtml: awardsHtml
   };
 })(window);

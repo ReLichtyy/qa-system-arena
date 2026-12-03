@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css">
+<link rel="stylesheet" href="./styles.css?v=6">
 <style>
   .join-url { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
   .join-url small { color: var(--muted); font-weight: 700; font-size: 0.8rem; white-space: nowrap; }
@@ -108,7 +108,7 @@
       <div class="awards" id="awards"></div>
       <ol class="rank-list" id="finalList"></ol>
     </section>
-    <p class="final-actions strip-sub">Toca a cualquier persona del podio o de la lista para ver su resultado a la izquierda.</p>
+    <div class="final-actions"><button class="btn primary" id="btnPodiumFS" type="button">Podio en pantalla completa <kbd>F</kbd></button></div>
   </main>
 </div>
 
@@ -124,11 +124,19 @@
   </div>
 </div>
 
-<script src="./config.js"></script>
-<script src="./engine.js"></script>
-<script src="./avatars.js"></script>
-<script src="./data/scenarios-fallback.js"></script>
-<script src="./arena-client.js"></script>
-<script src="./board.js"></script>
+<!-- Podio en pantalla completa -->
+<div class="podium-fs hidden" id="podiumFS" role="dialog" aria-modal="true" aria-labelledby="pfsTitle">
+  <div class="pfs-head"><span class="pfs-kicker">QA System Arena · resultados</span><h2 id="pfsTitle">Podio final</h2></div>
+  <div class="podium big" id="podiumBig"></div>
+  <ol class="pfs-rest" id="podiumBigRest"></ol>
+  <button class="btn sm pfs-close" id="btnPodiumClose" type="button">Cerrar <kbd>Esc</kbd></button>
+</div>
+
+<script src="./config.js?v=6"></script>
+<script src="./engine.js?v=6"></script>
+<script src="./avatars.js?v=6"></script>
+<script src="./data/scenarios-fallback.js?v=6"></script>
+<script src="./arena-client.js?v=6"></script>
+<script src="./board.js?v=6"></script>
 </body>
 </html>

@@ -432,34 +432,69 @@
   function renderFinal(s, mine) {
     showScreen("scFinal");
     var r = s.ranking;
-    if (!selectedId || !r.some(function (p) { return p.playerId === selectedId; })) selectedId = mine ? mine.playerId : (r[0] && r[0].playerId);
+    // Siempre arranca mostrando al 1.er lugar; abajo, el botón para ver el tuyo
+    if (!selectedId || !r.some(function (p) { return p.playerId === selectedId; })) selectedId = r[0] && r[0].playerId;
     var sel = r.filter(function (p) { return p.playerId === selectedId; })[0];
+    var foot = "";
+    if (mine) {
+      foot = sel && sel.playerId === myId
+        ? (r[0].playerId !== myId ? '<button type="button" class="btn" data-pid="' + esc(r[0].playerId) + '">Ver al 1.er lugar</button>' : "") + '<span class="detail-hint">Ganaste la partida.</span>'
+        : '<button type="button" class="btn primary" data-pid="' + esc(myId) + '">Ver mi resultado · #' + mine.rank + "</button>" + '<span class="detail-hint">o toca cualquier personaje</span>';
+      if (sel && sel.playerId === myId && r[0].playerId !== myId) foot = foot.replace("Ganaste la partida.", "Toca a otra persona para comparar.");
+    }
     $("finalYou").innerHTML = sel
-      ? C.playerDetail(sel, r.length, s.resources, sel.playerId === myId) +
-        (mine && sel.playerId !== myId ? '<button type="button" class="btn sm" data-pid="' + esc(myId) + '">Volver a mi resultado</button>' : "")
+      ? C.playerDetail(sel, r.length, s.resources, sel.playerId === myId) + '<div class="detail-foot">' + foot + "</div>"
       : "<h2>Partida terminada</h2><p class='final-diag'>Espera la próxima partida.</p>";
-    // El podio se construye una vez (para que la animación de subida no se repita al seleccionar)
-    var podKey = r.slice(0, 3).map(function (p) { return p.playerId + p.score; }).join("|");
-    if ($("podium").getAttribute("data-key") === podKey) {
-      Array.prototype.forEach.call($("podium").children, function (el) { el.classList.toggle("sel", el.getAttribute("data-pid") === selectedId); });
-    } else $("podium").setAttribute("data-key", podKey), $("podium").innerHTML = r.slice(0, 3).map(function (p, i) {
-      return '<button type="button" class="pod p' + (i + 1) + (p.playerId === selectedId ? " sel" : "") + '" data-pid="' + esc(p.playerId) + '" aria-label="Ver resultado de ' + esc(p.avatar.name) + '">' +
-        Av.html(p.avatar, "xl") + '<span class="pod-name">' + esc(p.avatar.name) + "</span>" +
-        '<span class="pod-block"><b>' + (i + 1) + "</b><span>" + p.score + " pts</span></span></button>";
-    }).join("");
-    if (!$("awards").children.length || $("podium").getAttribute("data-key") !== $("awards").getAttribute("data-key")) $("awards").setAttribute("data-key", podKey), $("awards").innerHTML = (s.awards || []).map(function (a) {
-      return '<div class="award"><div class="award-title">' + a.icon + " " + esc(a.title) + '</div><div class="award-win">' + esc(a.winnerName) + '</div><div class="award-val">' + esc(a.value) + "</div></div>";
-    }).join("");
-    $("finalList").innerHTML = C.rankingRows(r.slice(3), s.resources, myId, 0, selectedId, true);
+    paintPodium($("podium"), r, false);
+    var akey = r.slice(0, 3).map(function (p) { return p.playerId; }).join("|");
+    if ($("awards").getAttribute("data-key") !== akey) { $("awards").setAttribute("data-key", akey); $("awards").innerHTML = C.awardsHtml(s.awards); }
+    var rest = r.slice(3, 9);
+    $("finalList").innerHTML = C.rankingRows(rest, s.resources, myId, 0, selectedId, true) +
+      (r.length > 9 ? '<li class="rank-more"><button type="button" class="btn sm ghost" id="btnMore9">+' + (r.length - 9) + " más · ver ranking completo</button></li>" : "");
+    var m9 = $("btnMore9"); if (m9) m9.onclick = function (e) { e.stopPropagation(); toggleDrawer(true); };
     $("btnAgain").classList.toggle("hidden", mode !== "local");
+    if (!$("podiumFS").classList.contains("hidden")) paintPodium($("podiumBig"), r, true);
   }
+  // El podio se construye una vez por resultado (la animación de subida no se repite al seleccionar)
+  function paintPodium(host, r, big) {
+    var key = r.slice(0, 3).map(function (p) { return p.playerId + p.score; }).join("|");
+    if (host.getAttribute("data-key") === key) {
+      Array.prototype.forEach.call(host.querySelectorAll(".pod"), function (el) { el.classList.toggle("sel", !big && el.getAttribute("data-pid") === selectedId); });
+      return;
+    }
+    host.setAttribute("data-key", key);
+    host.innerHTML = C.podiumHtml(r, big ? null : selectedId, myId);
+    if (big) $("podiumBigRest").innerHTML = r.slice(3, 8).map(function (p) {
+      return '<li><span class="num">' + p.rank + "</span>" + Av.html(p.avatar, "sm", false) + "<b>" + esc(p.avatar.name) + '</b><span class="num">' + p.score + "</span></li>";
+    }).join("");
+  }
+  function openPodiumFS() {
+    if (!state || state.phase !== "FINISHED") return;
+    $("podiumBig").removeAttribute("data-key");
+    paintPodium($("podiumBig"), state.ranking, true);
+    $("podiumFS").classList.remove("hidden");
+    $("btnPodiumClose").focus();
+    if (document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(function () {});
+  }
+  function closePodiumFS() {
+    $("podiumFS").classList.add("hidden");
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {});
+  }
+  $("btnPodiumFS").onclick = openPodiumFS;
+  $("btnPodiumClose").onclick = closePodiumFS;
+  // Salir de pantalla completa (Esc del navegador) cierra el podio, solo si llegó a entrar
+  var fsEntered = false;
+  document.addEventListener("fullscreenchange", function () {
+    if (document.fullscreenElement) fsEntered = true;
+    else if (fsEntered) { fsEntered = false; $("podiumFS").classList.add("hidden"); }
+  });
   $("scFinal").addEventListener("click", function (e) {
     var b = e.target.closest("[data-pid]");
     if (!b || !state) return;
     selectedId = b.getAttribute("data-pid");
     renderFinal(state, me());
   });
-  $("btnAgain").onclick = function () { renderedKey = ""; selectedId = null; if (room) room.start(); };
+  $("btnAgain").onclick = function () { renderedKey = ""; selectedId = null; $("podium").removeAttribute("data-key"); if (room) room.start(); };
   $("drawerList").addEventListener("click", function (e) {
     var b = e.target.closest("[data-pid]");
     if (!b || !state || state.phase !== "FINISHED") return;
@@ -497,7 +532,8 @@
   // ---------- Teclado ----------
   document.addEventListener("keydown", function (e) {
     if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
-    if (e.key === "Escape") { toggleDrawer(false); $("caseModal").classList.add("hidden"); return; }
+    if (e.key === "Escape") { toggleDrawer(false); $("caseModal").classList.add("hidden"); closePodiumFS(); return; }
+    if ((e.key === "f" || e.key === "F") && state && state.phase === "FINISHED") { openPodiumFS(); return; }
     if (e.key === "r" || e.key === "R") { toggleDrawer(); return; }
     if (!state || !joined) return;
     if (state.phase === "DECISION" && /^[1-4]$/.test(e.key)) vote(+e.key - 1);
