@@ -3,640 +3,233 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>QA System Arena — Construye el Mejor Sistema QA con IA (ISW-622)</title>
+<title>QA System Arena — Simulador en Tiempo Real (ISW-622)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-<div class="shell">
+<div class="app-shell">
 
+  <!-- TOPBAR -->
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark">QA</div>
       <div>
-        <div class="brand-title" id="appTitle">QA System Arena</div>
-        <div class="brand-sub">Decisiones de ingeniería con trade-offs reales · ISW-622</div>
+        <div class="brand-title">QA System Arena</div>
+        <div class="brand-sub" id="roomLabel">Sala: main · ISW-622 UTN</div>
       </div>
     </div>
     <div class="top-right">
-      <div class="score-pill hidden" id="hudScore">Score: 0</div>
-      <a class="nav-link" href="./board.html" id="boardLink"><span class="dot-live hidden" id="liveDot"></span>Leaderboard en vivo</a>
+      <span class="conn-badge" id="connBadge"><span class="conn-dot"></span><span id="connText">Conectando…</span></span>
+      <button type="button" class="btn" id="btnHostModal">Acceso Host</button>
+      <button type="button" class="btn" id="btnSoloBots">Probar con 5 bots</button>
     </div>
   </header>
 
-  <!-- 4 Barras de Recursos (visibles durante el juego) -->
-  <section class="hud-grid hidden" id="hudBars"></section>
+  <!-- CONTROLES DEL HOST (solo visibles si eres Host) -->
+  <section class="host-strip hidden" id="hostStrip">
+    <div class="host-strip-left">
+      <span>🛡️ Modo Host activo</span>
+      <label class="switch-label">
+        <input type="checkbox" id="chkHostPlays"> También quiero jugar
+      </label>
+      <span id="hostProgressNote" style="color:var(--ink)"></span>
+    </div>
+    <div class="host-strip-right">
+      <button type="button" class="btn emerald hidden" id="btnHostStart">▶ Iniciar partida</button>
+      <button type="button" class="btn primary hidden" id="btnHostReveal">Cerrar ronda y revelar</button>
+      <button type="button" class="btn primary hidden" id="btnHostNext">Siguiente ronda →</button>
+      <button type="button" class="btn" id="btnHostReset">Reiniciar sala</button>
+      <button type="button" class="btn" id="btnCopyHostLink">Copiar link Host</button>
+    </div>
+  </section>
 
-  <!-- PANTALLA 1: INICIO -->
-  <section class="start-grid" id="screenStart">
-    <div class="start-copy">
-      <h1>Construye el sistema QA con mayor puntaje</h1>
-      <p class="lead">
-        Aquí no hay "respuestas malas" de libro: cada decisión mueve tus <strong>4 métricas reales</strong> (Calidad, Velocidad, Recursos y Reputación). Compite ronda a ronda contra rivales con estrategias distintas y lleva tu sistema a grado <strong>S+</strong>.
+  <!-- 2. BARRA SUPERIOR DE RECURSOS (ResourceHUD) -->
+  <section class="resource-hud hidden" id="resourceHud">
+    <div class="hud-row">
+      <div class="res-pill" id="hud-calidad"><div class="res-top"><span>🎯 Calidad</span><span class="res-val" id="val-calidad">55</span></div><div class="res-track"><div class="res-fill" id="fill-calidad"></div></div></div>
+      <div class="res-pill" id="hud-velocidad"><div class="res-top"><span>⚡ Velocidad</span><span class="res-val" id="val-velocidad">55</span></div><div class="res-track"><div class="res-fill" id="fill-velocidad"></div></div></div>
+      <div class="res-pill" id="hud-recursos"><div class="res-top"><span>💰 Recursos</span><span class="res-val" id="val-recursos">55</span></div><div class="res-track"><div class="res-fill" id="fill-recursos"></div></div></div>
+      <div class="res-pill" id="hud-reputacion"><div class="res-top"><span>🛡️ Reputación</span><span class="res-val" id="val-reputacion">55</span></div><div class="res-track"><div class="res-fill" id="fill-reputacion"></div></div></div>
+      <div class="hud-meta">
+        <div class="meta-box"><b id="hudScore">1300</b><span>System Score</span></div>
+        <div class="meta-box" style="background:var(--surface-2);border-color:var(--border);color:var(--ink)"><b id="hudRound">1 / 7</b><span>Ronda</span></div>
+        <div class="meta-box timer" id="hudTimerBox"><b id="hudTimer">25 s</b><span>Restante</span></div>
+      </div>
+    </div>
+    <div class="timer-strip"><i id="hudTimerBar"></i></div>
+  </section>
+
+  <!-- 1. ONBOARDING / LOBBY (AvatarBuilder + Sala de espera en vivo) -->
+  <section class="lobby-grid" id="viewLobby">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Crea tu personaje</h2>
+        <span style="font-size:0.8rem;color:var(--muted);font-weight:700">SVG ligero · 0 imágenes</span>
+      </div>
+
+      <div class="avatar-stage">
+        <div class="avatar-preview-box" id="avatarPreview"></div>
+        <div class="avatar-fields">
+          <label for="inNick" style="font-size:0.78rem;font-weight:700;color:var(--muted)">Nickname para el ranking</label>
+          <input class="field" id="inNick" maxlength="22" placeholder="Ej. Sofía M." autocomplete="off">
+        </div>
+      </div>
+
+      <div class="builder-group">
+        <div class="builder-label">1. Color de acento</div>
+        <div class="swatch-row" id="pickColors"></div>
+      </div>
+      <div class="builder-group">
+        <div class="builder-label">2. Estilo de cabeza / casco</div>
+        <div class="chip-row" id="pickHeads"></div>
+      </div>
+      <div class="builder-group">
+        <div class="builder-label">3. Accesorio</div>
+        <div class="chip-row" id="pickAccessories"></div>
+      </div>
+      <div class="builder-group">
+        <div class="builder-label">4. Insignia de rol técnico</div>
+        <div class="chip-row" id="pickBadges"></div>
+      </div>
+
+      <div class="lobby-actions">
+        <button type="button" class="btn primary lg" id="btnJoinRoom">Entrar a la sala en vivo</button>
+        <button type="button" class="btn lg hidden" id="btnSaveAvatar">Actualizar personaje</button>
+      </div>
+      <p style="margin:10px 0 0;font-size:0.8rem;color:var(--muted)">
+        Si recargas con <kbd>F5</kbd>, recuperas automáticamente tu avatar, tus 4 barras y tu puntaje.
       </p>
-      <div class="status-chip local" id="connChip">Modo GitHub Pages con 5 bots rivales (listo para Cloudflare Worker)</div>
-      <div class="form-stack">
-        <div class="input-row">
-          <input class="field" id="playerName" maxlength="24" placeholder="Tu nombre o apodo" autocomplete="off">
-          <input class="field code hidden" id="joinCode" maxlength="10" placeholder="Código" autocomplete="off">
-        </div>
-        <button class="btn-primary" id="btnStart">Iniciar partida (7 rondas)</button>
-        <div class="kbd-hint">Teclado: <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> eligen · <kbd>Espacio</kbd> o <kbd>Enter</kbd> avanza</div>
-      </div>
     </div>
 
-    <div class="info-panel">
-      <h3 style="font-size:1.05rem">Tus 4 barras del sistema (arrancan en 55/100)</h3>
-      <div class="pillar-list">
-        <div class="pillar-item"><strong>🎯 Calidad</strong><span>Detección real de bugs sin falsos verdes.</span></div>
-        <div class="pillar-item"><strong>⚡ Velocidad</strong><span>Ritmo de entrega y feedback rápido en CI.</span></div>
-        <div class="pillar-item"><strong>💰 Recursos</strong><span>Tokens, licencias SaaS y tiempo humano.</span></div>
-        <div class="pillar-item"><strong>🛡️ Reputación</strong><span>Confianza del usuario, seguridad y auditoría.</span></div>
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Personas en la sala</h2>
+        <span class="count-pill" id="lobbyCount">0 conectadas</span>
       </div>
-      <div class="formula-note">
-        <strong>System Score =</strong> (Suma de barras × 5) + <strong>Bonus Equilibrio</strong> (hasta +250 si todas ≥ 55) + <strong>Bonus Velocidad</strong> (solo si tu impacto neto ≥ 0) − <strong>Penalizaciones</strong> si alguna barra llega a 0.
+      <div id="lobbyRoster"></div>
+      <div style="margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);font-size:0.84rem;color:var(--muted)" id="lobbyHint">
+        Esperando a que el Host inicie la partida. Cuando todos entren, las 7 rondas se sincronizan en vivo en tu pantalla.
       </div>
     </div>
   </section>
 
-  <!-- PANTALLA 2: ESCENARIO + IMPACTO -->
-  <section class="hidden" id="screenRound">
-    <div class="round-meta">
-      <div class="step-dots" id="stepDots"></div>
-      <div class="timer-pill" id="timerPill">⏱ <span id="timerSec">25</span> s</div>
-    </div>
-    <div class="timer-bar"><i id="timerFill"></i></div>
-
-    <article class="scenario-card" style="margin-top:12px">
-      <div class="sc-head">
-        <span class="sc-tag" id="scTag">Categoría</span>
-        <span class="sc-round-num" id="scNum">Ronda 1 de 7</span>
+  <!-- 3 + 4. ARENA ACTIVA: DecisionStage (~72%) + RankingSidebar colapsable (~28%) -->
+  <section class="arena-layout hidden" id="viewArena">
+    <!-- Panel Principal Izquierdo -->
+    <main class="decision-stage" id="decisionStage">
+      <div class="stage-head">
+        <span class="stage-tag" id="stageTag">Escenario</span>
+        <span class="stage-phase-note" id="stagePhaseNote">Elige con clic o teclas 1–4</span>
       </div>
-      <h2 id="scTitle"></h2>
-      <p class="sc-prompt" id="scPrompt"></p>
-      <pre class="code-block hidden" id="scCode"></pre>
+      <h2 id="stageTitle"></h2>
+      <p class="stage-prompt" id="stagePrompt"></p>
+      <pre class="code-box hidden" id="stageCode"></pre>
 
-      <div class="options-grid" id="optionsHost"></div>
+      <div class="matrix-2x2" id="matrixHost"></div>
 
-      <!-- Paso 2: Impacto inmediato tras decidir -->
-      <div class="impact-banner hidden" id="impactBox">
-        <div class="impact-head">
-          <div class="impact-title" id="impactTitle"></div>
-          <div class="impact-pts" id="impactPts"></div>
-        </div>
-        <div class="crisis-alert hidden" id="crisisAlert"></div>
-        <div class="impact-feedback" id="impactFeedback"></div>
-        <div class="impact-actions">
-          <button class="btn-primary" id="btnToRanking">Ver ranking de la ronda →</button>
-        </div>
+      <div class="waiting-note hidden" id="votedWaitNote">
+        <span>✓ Decisión enviada. Esperando al resto del aula o al cierre del reloj…</span>
+        <span id="votedCounter"></span>
       </div>
-    </article>
+
+      <!-- Impacto revelado en REVEAL -->
+      <div class="reveal-card hidden" id="revealCard">
+        <div class="reveal-top">
+          <div class="reveal-title" id="revealTitle"></div>
+          <div class="reveal-pts" id="revealPts"></div>
+        </div>
+        <div class="crisis-note hidden" id="revealCrisis"></div>
+        <div class="tradeoff-split" id="revealSplit"></div>
+        <div style="font-size:0.89rem;color:var(--ink)" id="revealFeedback"></div>
+      </div>
+    </main>
+
+    <!-- Sidebar Derecho Colapsable -->
+    <aside class="ranking-sidebar" id="rankingSidebar">
+      <div class="sidebar-head">
+        <h3 id="sidebarTitle">Ranking en vivo</h3>
+        <button type="button" class="collapse-btn" id="btnToggleSidebar" title="Contraer o desplegar ranking">⟩</button>
+      </div>
+      <div class="collapsed-label" id="collapsedExpand">⟨ Ranking en vivo</div>
+      <div class="sidebar-body" id="sidebarList"></div>
+    </aside>
   </section>
 
-  <!-- PANTALLA 3: RANKING INTERMEDIO DE RONDA -->
-  <section class="hidden" id="screenRanking">
-    <div class="ranking-card">
-      <div class="ranking-head">
+  <!-- 5. PANTALLA DE CIERRE (SystemSummary) -->
+  <section class="summary-wrap hidden" id="viewSummary">
+    <div class="summary-top">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Podio · Mejores Sistemas QA</h2>
+          <span class="count-pill" id="summaryTotal">0 sistemas</span>
+        </div>
+        <div class="podium-grid" id="summaryPodium"></div>
+      </div>
+
+      <div class="diag-card" id="summaryDiagCard">
         <div>
-          <h2 id="rankTitle">Ranking tras Ronda 1</h2>
-          <div style="font-size:0.86rem;color:var(--muted)" id="rankSub">Compara el equilibrio de tus 4 barras frente a los demás sistemas</div>
+          <div style="font-size:0.8rem;font-weight:700;color:var(--muted);margin-bottom:6px">Diagnóstico de tu sistema</div>
+          <div id="summaryYourGrade"></div>
+          <h2 style="font-size:1.45rem;margin-top:8px" id="summaryYourTitle"></h2>
+          <p style="margin:6px 0 0;font-size:0.9rem;color:var(--muted)" id="summaryYourNote"></p>
         </div>
-        <button class="btn-primary" id="btnNextRound">Siguiente ronda →</button>
+        <div id="summaryYourBars"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn primary" id="btnCopySummary">Copiar mi resultado</button>
+          <button type="button" class="btn hidden" id="btnSummaryAgainLocal">Jugar otra vez (bots)</button>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <h3 style="font-size:1.05rem;margin-bottom:10px">Medallas automáticas por recurso</h3>
+      <div class="awards-grid" id="summaryAwards"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Tabla final completa</h2>
       </div>
       <div style="overflow-x:auto">
-        <table class="ranking-table">
-          <thead>
-            <tr>
-              <th style="width:52px">#</th>
-              <th style="width:56px">Mov.</th>
-              <th>Sistema / Estrategia</th>
-              <th class="hide-sm">Mini-barras (CAL / VEL / REC / REP)</th>
-              <th style="text-align:right">Delta</th>
-              <th style="text-align:right">Score</th>
-            </tr>
-          </thead>
-          <tbody id="rankBody"></tbody>
-        </table>
-      </div>
-    </div>
-  </section>
-
-  <!-- PANTALLA 4: PODIO FINAL -->
-  <section class="hidden" id="screenFinal">
-    <div class="ranking-card">
-      <div class="ranking-head">
-        <div>
-          <h2 style="font-size:1.6rem">Podio Final · Mejor Sistema QA en Producción</h2>
-          <div style="font-size:0.9rem;color:var(--muted)" id="finalSub"></div>
-        </div>
-        <div id="yourGradeWrap"></div>
-      </div>
-
-      <div class="sync-banner hidden" id="syncBanner"></div>
-
-      <div class="podium-grid" id="finalPodium"></div>
-
-      <h3 style="font-size:1rem;margin:14px 0 8px">Menciones por categoría</h3>
-      <div class="awards-grid" id="awardsGrid"></div>
-
-      <h3 style="font-size:1rem;margin:16px 0 8px">Tabla completa</h3>
-      <div style="overflow-x:auto">
-        <table class="ranking-table">
+        <table class="final-table">
           <thead>
             <tr>
               <th>#</th>
-              <th>Participante</th>
-              <th>Grado</th>
-              <th class="hide-sm">Barras finales</th>
+              <th>Jugador</th>
+              <th>Diagnóstico</th>
+              <th class="hide-sm">Recursos (CAL / VEL / REC / REP)</th>
               <th style="text-align:right">System Score</th>
             </tr>
           </thead>
-          <tbody id="finalBody"></tbody>
+          <tbody id="summaryTableBody"></tbody>
         </table>
-      </div>
-
-      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px">
-        <a class="btn-primary" href="./board.html" id="btnFinalBoard">Abrir Leaderboard global</a>
-        <button class="btn-secondary" id="btnCopyFinal">Copiar mi resultado</button>
-        <button class="btn-secondary" id="btnPlayAgain">Jugar otra vez</button>
       </div>
     </div>
   </section>
 
 </div>
 
+<!-- Modal Acceso Host -->
+<div class="modal-bg hidden" id="hostModalBg">
+  <div class="modal">
+    <h3>Acceso de Host (Proyector)</h3>
+    <p>Ingresa tu clave <code>ADMIN_KEY</code> para ver los controles de inicio y avance de rondas. También puedes abrir directamente con <code>#host=TU_CLAVE</code>.</p>
+    <input class="field" type="password" id="inHostKey" placeholder="Clave de Host" autocomplete="off">
+    <div id="hostErr" style="color:var(--crimson);font-size:0.82rem;font-weight:700;margin-top:6px" class="hidden"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
+      <button type="button" class="btn" id="btnHostCancel">Cancelar</button>
+      <button type="button" class="btn primary" id="btnHostConfirm">Activar Host</button>
+    </div>
+  </div>
+</div>
+
+<script src="./config.js"></script>
+<script src="./avatars.js"></script>
 <script src="./engine.js"></script>
 <script src="./data/scenarios-fallback.js"></script>
-<script>
-(function () {
-  "use strict";
-
-  var E = window.QAArenaEngine;
-  var qs = new URLSearchParams(location.search);
-  var API_BASE = (qs.get("api") || window.QAFORGE_API_BASE || "").replace(/\/$/, "");
-  function apiUrl(path) { return API_BASE ? (API_BASE + path) : ("." + path); }
-
-  function $(id) { return document.getElementById(id); }
-  function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
-
-  function getClientId() {
-    var key = "qaforge_client_id_v1";
-    try {
-      var id = localStorage.getItem(key);
-      if (id && /^[a-zA-Z0-9_-]{8,64}$/.test(id)) return id;
-      var bytes = new Uint8Array(12);
-      (window.crypto || window.msCrypto).getRandomValues(bytes);
-      id = "p_" + Array.prototype.map.call(bytes, function (b) { return b.toString(16).padStart(2, "0"); }).join("");
-      localStorage.setItem(key, id);
-      return id;
-    } catch {
-      return "p_" + Math.random().toString(36).slice(2) + Date.now().toString(36);
-    }
-  }
-
-  var deck = null;
-  var participants = [];
-  var you = null;
-  var roundIdx = 0;
-  var answered = false;
-  var timerId = null;
-  var timeLeft = 25;
-  var roundStartAt = 0;
-  var gameStartAt = 0;
-  var serverLive = false;
-
-  function show(id) {
-    ["screenStart", "screenRound", "screenRanking", "screenFinal"].forEach(function (s) {
-      $(s).classList.toggle("hidden", s !== id);
-    });
-  }
-
-  function barColor(v) {
-    if (v >= 55) return "var(--emerald)";
-    if (v >= 25) return "var(--ochre)";
-    return "var(--crimson)";
-  }
-
-  function loadDeck() {
-    return fetch("./data/scenarios.json", { cache: "no-store" })
-      .then(function (r) { if (!r.ok) throw new Error("fetch failed"); return r.json(); })
-      .catch(function () {
-        if (window.QAFORGE_SCENARIOS) return window.QAFORGE_SCENARIOS;
-        throw new Error("No se pudo cargar scenarios.json");
-      })
-      .then(function (data) {
-        deck = data;
-        if (deck.title) $("appTitle").textContent = deck.title;
-        $("btnStart").textContent = "Iniciar partida (" + deck.rounds.length + " rondas)";
-      });
-  }
-
-  function checkCloudflare() {
-    if (location.protocol === "file:" && !API_BASE) return;
-    fetch(apiUrl("/api/leaderboard"), { cache: "no-store" })
-      .then(function (r) { if (!r.ok) throw new Error("offline"); return r.json(); })
-      .then(function (data) {
-        serverLive = true;
-        $("liveDot").classList.remove("hidden");
-        if (API_BASE) {
-          var q = "?api=" + encodeURIComponent(API_BASE);
-          $("boardLink").href = "./board.html" + q;
-          $("btnFinalBoard").href = "./board.html" + q;
-        }
-        $("joinCode").classList.toggle("hidden", !data.requiresJoinCode);
-        if (qs.get("code")) $("joinCode").value = qs.get("code").toUpperCase();
-        var chip = $("connChip");
-        chip.className = "status-chip";
-        chip.textContent = "Cloudflare Leaderboard conectado · Ronda #" + (data.round || 1) + " (" + (data.totalPlayers || 0) + " registrados) + Bots locales";
-      })
-      .catch(function () { serverLive = false; });
-  }
-
-  function initHud() {
-    $("hudBars").innerHTML = deck.resources.map(function (r) {
-      var meta = E.RESOURCE_META[r.id] || { icon: "", label: r.label };
-      return '<div class="res-pill" id="pill-' + r.id + '">' +
-        '<div class="res-top"><span>' + meta.icon + ' ' + esc(r.label) + '</span><span class="res-val" id="val-' + r.id + '">55</span></div>' +
-        '<div class="res-track"><div class="res-fill" id="fill-' + r.id + '"></div></div>' +
-      '</div>';
-    }).join("");
-  }
-
-  function paintHud(deltas) {
-    deck.resources.forEach(function (r) {
-      var v = you.resources[r.id];
-      var pill = $("pill-" + r.id);
-      $("val-" + r.id).textContent = v;
-      var fill = $("fill-" + r.id);
-      fill.style.width = v + "%";
-      fill.style.backgroundColor = barColor(v);
-      pill.classList.toggle("alert", v < 20);
-
-      if (deltas && deltas[r.id]) {
-        var d = deltas[r.id];
-        var pop = document.createElement("span");
-        pop.className = "delta-badge " + (d > 0 ? "up" : "down");
-        pop.textContent = (d > 0 ? "+" : "") + d;
-        pill.appendChild(pop);
-        setTimeout(function () { pop.remove(); }, 1750);
-      }
-    });
-    $("hudScore").textContent = "Score: " + you.score;
-  }
-
-  function startGame() {
-    if (!deck) return;
-    var pName = ($("playerName").value || "").trim() || "Tu Sistema";
-    try { localStorage.setItem("qaforge_player_name", pName); } catch {}
-
-    you = {
-      id: "you",
-      name: pName,
-      role: "Tu arquitectura",
-      isYou: true,
-      resources: E.createResources(deck.resources),
-      crises: {},
-      speedBonus: 0,
-      penalties: 0,
-      score: 0,
-      lastDelta: 0,
-      rank: 0,
-      rankMove: 0,
-      choices: []
-    };
-    you.score = E.calcSystemScore(you.resources, 0, 0);
-    you.grade = E.getGrade(you.score, you.resources);
-
-    var bots = (deck.bots || []).map(function (b) {
-      var res = E.createResources(deck.resources);
-      var sc = E.calcSystemScore(res, 0, 0);
-      return {
-        id: b.id,
-        name: b.name,
-        role: b.role,
-        strategy: b.strategy,
-        isYou: false,
-        resources: res,
-        crises: {},
-        speedBonus: 0,
-        penalties: 0,
-        score: sc,
-        lastDelta: 0,
-        rank: 0,
-        rankMove: 0,
-        grade: E.getGrade(sc, res)
-      };
-    });
-
-    participants = [you].concat(bots);
-    E.rankParticipants(participants);
-
-    roundIdx = Math.max(0, Math.min(deck.rounds.length - 1, (parseInt(qs.get("ronda"), 10) || 1) - 1));
-    gameStartAt = Date.now();
-    initHud();
-    $("hudBars").classList.remove("hidden");
-    $("hudScore").classList.remove("hidden");
-    paintHud();
-    loadRound();
-  }
-
-  function renderStepDots() {
-    $("stepDots").innerHTML = deck.rounds.map(function (_, i) {
-      var cls = "step-dot" + (i < roundIdx ? " done" : i === roundIdx ? " now" : "");
-      return '<div class="' + cls + '"></div>';
-    }).join("");
-  }
-
-  function startTimer(limit) {
-    clearInterval(timerId);
-    timeLeft = limit;
-    roundStartAt = Date.now();
-    $("timerSec").textContent = limit;
-    $("timerPill").classList.remove("urgent");
-    $("timerFill").style.width = "100%";
-    $("timerFill").style.backgroundColor = "var(--cobalt)";
-
-    timerId = setInterval(function () {
-      var elapsed = (Date.now() - roundStartAt) / 1000;
-      timeLeft = Math.max(0, limit - elapsed);
-      var sec = Math.ceil(timeLeft);
-      $("timerSec").textContent = sec;
-      var pct = (timeLeft / limit) * 100;
-      $("timerFill").style.width = pct + "%";
-      if (timeLeft <= 6) {
-        $("timerPill").classList.add("urgent");
-        $("timerFill").style.backgroundColor = "var(--crimson)";
-      }
-      if (timeLeft <= 0) {
-        clearInterval(timerId);
-        // Si se acaba el tiempo, se aplica la opción más conservadora de ahorro o la primera
-        chooseOption(0, true);
-      }
-    }, 120);
-  }
-
-  function loadRound() {
-    answered = false;
-    show("screenRound");
-    renderStepDots();
-
-    var r = deck.rounds[roundIdx];
-    $("scTag").textContent = r.tag || "Decisión QA";
-    $("scNum").textContent = "Ronda " + (roundIdx + 1) + " de " + deck.rounds.length;
-    $("scTitle").textContent = r.title;
-    $("scPrompt").textContent = r.prompt;
-
-    if (r.code) {
-      $("scCode").textContent = r.code;
-      $("scCode").classList.remove("hidden");
-    } else {
-      $("scCode").classList.add("hidden");
-    }
-
-    $("impactBox").classList.add("hidden");
-    var host = $("optionsHost");
-    host.innerHTML = "";
-    r.options.forEach(function (opt, i) {
-      var btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "opt-card";
-      btn.innerHTML =
-        '<div class="opt-top">' +
-          '<span class="opt-key">' + (i + 1) + '</span>' +
-          '<div class="opt-title">' + esc(opt.label) + '</div>' +
-        '</div>' +
-        '<div class="opt-tools">' +
-          (opt.tools || []).map(function (t) { return '<span class="tool-tag">' + esc(t) + '</span>'; }).join("") +
-        '</div>' +
-        '<div class="opt-text">' + esc(opt.text) + '</div>' +
-        '<div class="opt-deltas hidden" id="od-' + i + '"></div>';
-      btn.addEventListener("click", function () { chooseOption(i, false); });
-      host.appendChild(btn);
-    });
-
-    startTimer(r.timeLimit || 25);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  function formatDeltaChips(effects) {
-    return deck.resources.map(function (r) {
-      var v = Number((effects || {})[r.id]) || 0;
-      var cls = v > 0 ? "pos" : v < 0 ? "neg" : "neu";
-      var meta = E.RESOURCE_META[r.id] || { short: r.id.toUpperCase() };
-      return '<span class="d-chip ' + cls + '">' + meta.short + ' ' + (v > 0 ? "+" : "") + v + '</span>';
-    }).join("");
-  }
-
-  function chooseOption(idx, timedOut) {
-    if (answered) return;
-    answered = true;
-    clearInterval(timerId);
-
-    var r = deck.rounds[roundIdx];
-    var opt = r.options[idx];
-    var effectiveLeft = timedOut ? 0 : timeLeft;
-    you.choices.push(idx);
-
-    var res = E.applyChoice(you, opt, effectiveLeft, r.timeLimit || 25);
-    paintHud(res.deltas);
-
-    // Bots juegan esta misma ronda en paralelo
-    participants.forEach(function (p) {
-      if (p.isYou) return;
-      var pick = E.pickBotOption(p, r);
-      E.applyChoice(p, pick.option, pick.timeLeftSec, r.timeLimit || 25);
-    });
-    E.rankParticipants(participants);
-
-    // Mostrar los trade-offs reales de TODAS las 4 opciones para aprendizaje inmediato
-    var cards = $("optionsHost").children;
-    for (var i = 0; i < cards.length; i++) {
-      cards[i].disabled = true;
-      cards[i].classList.add(i === idx ? "picked" : "dim");
-      var od = $("od-" + i);
-      od.innerHTML = formatDeltaChips(r.options[i].effects);
-      od.classList.remove("hidden");
-    }
-
-    var sign = res.scoreDelta >= 0 ? "+" : "";
-    $("impactTitle").textContent = (timedOut ? "Tiempo agotado · " : "") + "Enfoque aplicado: " + opt.archetype + " (" + opt.label + ")";
-    $("impactPts").textContent = sign + res.scoreDelta + " pts" + (res.speedPts > 0 ? " (incluye +" + res.speedPts + " rapidez)" : "");
-    $("impactFeedback").textContent = opt.feedback;
-
-    if (res.newCrises.length) {
-      $("crisisAlert").textContent = "Incidente crítico (-200 pts): " + res.newCrises.map(function (c) { return c.title; }).join(", ");
-      $("crisisAlert").classList.remove("hidden");
-    } else {
-      $("crisisAlert").classList.add("hidden");
-    }
-
-    $("btnToRanking").textContent = roundIdx === deck.rounds.length - 1 ? "Ver Podio Final →" : "Ver ranking de la ronda →";
-    $("impactBox").classList.remove("hidden");
-    $("impactBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }
-
-  function miniBarsHtml(resObj) {
-    return '<div class="mini-bars">' + deck.resources.map(function (r) {
-      var v = resObj[r.id];
-      var short = (E.RESOURCE_META[r.id] && E.RESOURCE_META[r.id].short) || r.id;
-      return '<div class="mb"><span>' + short + ' ' + v + '</span><div class="mb-track"><div class="mb-fill" style="width:' + v + '%;background:' + barColor(v) + '"></div></div></div>';
-    }).join("") + '</div>';
-  }
-
-  function showRoundRanking() {
-    if (roundIdx >= deck.rounds.length - 1) {
-      showFinal();
-      return;
-    }
-    show("screenRanking");
-    $("rankTitle").textContent = "Ranking tras Ronda " + (roundIdx + 1) + " de " + deck.rounds.length;
-    var ranked = E.rankParticipants(participants);
-
-    $("rankBody").innerHTML = ranked.map(function (p) {
-      var mvCls = p.rankMove > 0 ? "up" : p.rankMove < 0 ? "down" : "same";
-      var mvTxt = p.rankMove > 0 ? ("▲ +" + p.rankMove) : p.rankMove < 0 ? ("▼ " + p.rankMove) : "=";
-      var dSign = p.lastDelta >= 0 ? "+" : "";
-      return '<tr class="' + (p.isYou ? "is-you" : "") + '">' +
-        '<td style="font-family:Space Grotesk,sans-serif;font-weight:700;color:var(--cobalt)">#' + p.rank + '</td>' +
-        '<td><span class="mv ' + mvCls + '">' + mvTxt + '</span></td>' +
-        '<td><strong>' + esc(p.name) + (p.isYou ? " (Tú)" : "") + '</strong><div style="font-size:0.78rem;color:var(--muted)">' + esc(p.role) + (p.lastArchetype ? " · " + esc(p.lastArchetype) : "") + '</div></td>' +
-        '<td class="hide-sm">' + miniBarsHtml(p.resources) + '</td>' +
-        '<td style="text-align:right;font-family:JetBrains Mono,monospace;font-size:0.84rem;font-weight:700;color:' + (p.lastDelta >= 0 ? "var(--emerald)" : "var(--crimson)") + '">' + dSign + p.lastDelta + '</td>' +
-        '<td style="text-align:right;font-family:Space Grotesk,sans-serif;font-weight:700;font-size:1.05rem">' + p.score + '</td>' +
-      '</tr>';
-    }).join("");
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  function submitToCloudflare(durationMs) {
-    var banner = $("syncBanner");
-    if (location.protocol === "file:" && !API_BASE) {
-      banner.className = "sync-banner";
-      banner.textContent = "Modo estático GitHub Pages (Bots locales) · Para sincronizar con el proyector de Cloudflare agrega ?api=TU_WORKER.";
-      banner.classList.remove("hidden");
-      return;
-    }
-    banner.className = "sync-banner";
-    banner.textContent = "Enviando System Score al Leaderboard de Cloudflare…";
-    banner.classList.remove("hidden");
-
-    fetch(apiUrl("/api/scores"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        clientId: getClientId(),
-        name: you.name,
-        choices: you.choices,
-        durationMs: durationMs,
-        speedBonus: you.speedBonus,
-        joinCode: ($("joinCode").value || "").trim()
-      })
-    })
-      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
-      .then(function (res) {
-        if (res.ok && res.data.ok) {
-          banner.className = "sync-banner ok";
-          banner.textContent = "Registrado en el Leaderboard en vivo: Posición #" + res.data.rank + " de " + res.data.totalPlayers + " · Mejor puntaje: " + res.data.bestScore + " pts (Grado " + res.data.grade + ")";
-        } else {
-          banner.textContent = "Ranking local activo (servidor: " + (res.data.error || "no disponible") + ").";
-        }
-      })
-      .catch(function () {
-        banner.textContent = "Modo estático GitHub Pages (sin API conectada) · Usa 'Copiar mi resultado' para compartirlo.";
-      });
-  }
-
-  function showFinal() {
-    clearInterval(timerId);
-    show("screenFinal");
-    $("hudBars").classList.add("hidden");
-    $("hudScore").classList.add("hidden");
-
-    var durationMs = Math.max(5000, Date.now() - gameStartAt);
-    var ranked = E.rankParticipants(participants);
-    var top3 = ranked.slice(0, 3);
-    var labels = ["1.º Mejor Sistema", "2.º Lugar", "3.º Lugar"];
-
-    $("finalSub").textContent = you.name + " terminó #" + you.rank + " de " + ranked.length + " con " + you.score + " pts (" + Math.round(durationMs / 1000) + " s).";
-    $("yourGradeWrap").innerHTML = '<span class="grade-badge ' + you.grade.cls + '">Grado ' + you.grade.code + ' · ' + esc(you.grade.label) + '</span>';
-
-    $("finalPodium").innerHTML = top3.map(function (p, i) {
-      return '<div class="pod p' + (i + 1) + '">' +
-        '<div style="font-size:0.8rem;font-weight:800;color:var(--muted)">' + labels[i] + '</div>' +
-        '<div style="font-family:Space Grotesk,sans-serif;font-size:1.25rem;font-weight:700;margin-top:4px">' + esc(p.name) + (p.isYou ? " (Tú)" : "") + '</div>' +
-        '<div class="pod-score">' + p.score + ' <span style="font-size:0.9rem;color:var(--muted)">pts</span></div>' +
-        '<span class="grade-badge ' + p.grade.cls + '">' + p.grade.code + ' · ' + esc(p.grade.label) + '</span>' +
-      '</div>';
-    }).join("");
-
-    var awards = E.computeAwards(ranked);
-    $("awardsGrid").innerHTML = awards.map(function (a) {
-      return '<div class="award">' +
-        '<div class="award-icon">' + a.icon + '</div>' +
-        '<div class="award-title">' + esc(a.title) + '</div>' +
-        '<div class="award-winner">' + esc(a.winner) + '</div>' +
-        '<div class="award-val">' + esc(a.value) + '</div>' +
-      '</div>';
-    }).join("");
-
-    $("finalBody").innerHTML = ranked.map(function (p) {
-      return '<tr class="' + (p.isYou ? "is-you" : "") + '">' +
-        '<td style="font-family:Space Grotesk,sans-serif;font-weight:700;color:var(--cobalt)">#' + p.rank + '</td>' +
-        '<td><strong>' + esc(p.name) + (p.isYou ? " (Tú)" : "") + '</strong><div style="font-size:0.78rem;color:var(--muted)">' + esc(p.role) + '</div></td>' +
-        '<td><span class="grade-badge ' + p.grade.cls + '">' + p.grade.code + '</span></td>' +
-        '<td class="hide-sm">' + miniBarsHtml(p.resources) + '</td>' +
-        '<td style="text-align:right;font-family:Space Grotesk,sans-serif;font-weight:700;font-size:1.05rem">' + p.score + '</td>' +
-      '</tr>';
-    }).join("");
-
-    showFinal.copyText = "QA System Arena · " + you.name + " — " + you.score + " pts (Grado " + you.grade.code + " " + you.grade.label + " · CAL " + you.resources.calidad + " / VEL " + you.resources.velocidad + " / REC " + you.resources.recursos + " / REP " + you.resources.reputacion + ")";
-    submitToCloudflare(durationMs);
-  }
-
-  function copyFinal() {
-    var txt = showFinal.copyText || "";
-    function ok() {
-      var t = document.createElement("div");
-      t.className = "toast";
-      t.textContent = "Resultado copiado";
-      document.body.appendChild(t);
-      setTimeout(function () { t.remove(); }, 2200);
-    }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(txt).then(ok, function () { window.prompt("Copia tu resultado:", txt); });
-    } else {
-      window.prompt("Copia tu resultado:", txt);
-    }
-  }
-
-  try {
-    var saved = localStorage.getItem("qaforge_player_name");
-    if (saved && saved !== "Tu Sistema") $("playerName").value = saved;
-  } catch {}
-
-  $("btnStart").addEventListener("click", startGame);
-  $("btnToRanking").addEventListener("click", showRoundRanking);
-  $("btnNextRound").addEventListener("click", function () { roundIdx++; loadRound(); });
-  $("btnCopyFinal").addEventListener("click", copyFinal);
-  $("btnPlayAgain").addEventListener("click", startGame);
-
-  document.addEventListener("keydown", function (e) {
-    if (e.target && e.target.tagName === "INPUT") { if (e.key === "Enter") startGame(); return; }
-    if (!$("screenRound").classList.contains("hidden")) {
-      if (!answered && /^[1-4]$/.test(e.key)) chooseOption(parseInt(e.key, 10) - 1, false);
-      else if (answered && (e.key === " " || e.key === "Enter")) { e.preventDefault(); showRoundRanking(); }
-    } else if (!$("screenRanking").classList.contains("hidden")) {
-      if (e.key === " " || e.key === "Enter") { e.preventDefault(); roundIdx++; loadRound(); }
-    }
-  });
-
-  loadDeck().then(function () {
-    checkCloudflare();
-    if (qs.get("ronda")) startGame();
-  });
-})();
-</script>
+<script src="./app.js"></script>
 </body>
 </html>

@@ -38,10 +38,8 @@
   function calcBalanceBonus(res) {
     var mm = minMaxResources(res);
     var gap = mm.max - mm.min;
-    if (mm.min >= 55) return Math.max(0, Math.round(250 - gap * 5));
-    if (mm.min >= 40) return Math.max(0, Math.round(120 - gap * 3));
-    if (mm.min >= 25) return Math.max(0, Math.round(45 - gap));
-    return 0;
+    if (mm.min <= 15) return 0;
+    return clamp(Math.round((mm.min - 15) * 5 - gap * 1.5), 0, 260);
   }
 
   function calcNetImpact(effects) {
