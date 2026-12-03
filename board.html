@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leaderboard en vivo — QA System Arena (ISW-622)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./styles.css">
+<style>
+  .join-strip {
+    background: var(--surface); border: 1.5px solid var(--cobalt-border); border-radius: 14px;
+    padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;
+  }
+  .join-url small { display: block; font-size: 0.78rem; font-weight: 700; color: var(--cobalt); margin-bottom: 2px; }
+  .join-url strong { font-family: "Space Grotesk", sans-serif; font-size: 1.35rem; word-break: break-all; }
+  .stats-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .stat-tile { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 8px 14px; text-align: center; min-width: 90px; }
+  .stat-tile b { display: block; font-family: "Space Grotesk", sans-serif; font-size: 1.32rem; line-height: 1.1; }
+  .stat-tile span { font-size: 0.74rem; color: var(--muted); font-weight: 600; }
+  .code-tile { background: var(--ochre-soft); border: 1.5px solid var(--ochre-border); border-radius: 10px; padding: 8px 16px; text-align: center; }
+  .code-tile b { display: block; font-family: "JetBrains Mono", monospace; font-size: 1.4rem; letter-spacing: 3px; color: var(--ochre); line-height: 1.1; }
+  .code-tile span { font-size: 0.72rem; color: var(--ochre); font-weight: 700; }
+
+  .admin-bar {
+    background: var(--cobalt-soft); border: 1px solid var(--cobalt-border); border-radius: 12px;
+    padding: 11px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+  }
+  .admin-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .admin-controls input {
+    background: #fff; border: 1px solid var(--border-strong); border-radius: 8px; padding: 7px 10px; width: 120px;
+    text-transform: uppercase; font-family: "JetBrains Mono", monospace; font-weight: 700; font-size: 0.84rem;
+  }
+  .btn-sm { border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; font-weight: 700; font-size: 0.84rem; background: var(--surface); color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+  .btn-sm:hover { border-color: var(--cobalt); color: var(--cobalt); background: var(--cobalt-soft); }
+  .btn-sm.primary { background: var(--cobalt); color: #fff; border-color: var(--cobalt); }
+  .btn-sm.danger { background: var(--crimson); color: #fff; border-color: var(--crimson); }
+  .btn-sm.ok { background: var(--emerald); color: #fff; border-color: var(--emerald); }
+
+  .modal-bg { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); display: grid; place-items: center; z-index: 30; padding: 16px; }
+  .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 22px; width: min(410px, 100%); }
+  .modal input { width: 100%; padding: 11px 13px; border: 1.5px solid var(--border); border-radius: 9px; font: inherit; margin: 10px 0; }
+  .empty { text-align: center; padding: 44px 20px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">QA</div>
+      <div>
+        <div class="brand-title">Leaderboard en vivo · QA System Arena</div>
+        <div class="brand-sub">Mejor Sistema QA en Producción · ISW-622 UTN</div>
+      </div>
+    </div>
+    <div class="top-right">
+      <span class="status-chip" style="margin:0" id="statusPill">Conectando…</span>
+      <a class="btn-sm" href="./index.html" id="playLink">Abrir juego</a>
+      <button class="btn-sm" id="bFullscreen">Pantalla completa</button>
+      <button class="btn-sm primary" id="bAdminOpen">Acceso presentador</button>
+    </div>
+  </header>
+
+  <section class="join-strip">
+    <div class="join-url">
+      <small>Entra desde tu PC o celular</small>
+      <strong id="playUrlText"></strong>
+    </div>
+    <div class="stats-row">
+      <div class="code-tile hidden" id="codeBadge"><span>Código sala</span><b id="codeVal">----</b></div>
+      <div class="stat-tile"><b id="stRound">1</b><span>Ronda</span></div>
+      <div class="stat-tile"><b id="stTotal">0</b><span>Sistemas</span></div>
+      <div class="stat-tile"><b id="stAvg">0</b><span>Promedio</span></div>
+    </div>
+  </section>
+
+  <section class="admin-bar hidden" id="adminBar">
+    <strong style="font-size:0.88rem;color:var(--cobalt)">Control de presentador (Quick-Access)</strong>
+    <div class="admin-controls">
+      <button class="btn-sm" id="bToggleOpen">Pausar envíos</button>
+      <button class="btn-sm danger" id="bReset">Nueva ronda (limpiar Top)</button>
+      <input id="inJoinCode" maxlength="10" placeholder="Código opc.">
+      <button class="btn-sm" id="bSaveCode">Aplicar código</button>
+      <button class="btn-sm" id="bCopyQuick">Copiar Quick-Access</button>
+      <button class="btn-sm" id="bLogout">Salir</button>
+    </div>
+  </section>
+
+  <section class="podium-grid hidden" id="podium"></section>
+  <section class="awards-grid hidden" id="awardsGrid"></section>
+
+  <section class="ranking-card">
+    <div class="empty" id="emptyState">
+      <h3 id="emptyTitle" style="margin-bottom:6px">Esperando los primeros sistemas</h3>
+      <p id="emptyDesc" style="margin:0 auto 14px;max-width:54ch;font-size:0.9rem">Cuando los compañeros terminen las 7 rondas, su System Score y sus 4 barras aparecerán aquí cada 2,5 segundos.</p>
+      <button class="btn-sm hidden" id="bDemoMode">Ver vista previa con datos demo</button>
+    </div>
+    <div style="overflow-x:auto">
+      <table class="ranking-table hidden" id="scoreTable">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Participante</th>
+            <th>Grado</th>
+            <th class="hide-sm">Barras (CAL / VEL / REC / REP)</th>
+            <th style="text-align:right" class="hide-sm">Duración</th>
+            <th style="text-align:right">System Score</th>
+          </tr>
+        </thead>
+        <tbody id="scoreBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+</div>
+
+<div class="modal-bg hidden" id="modalBg">
+  <div class="modal">
+    <h3 style="margin-bottom:4px">Acceso rápido de presentador</h3>
+    <p style="margin:0;font-size:0.88rem;color:var(--muted)">Ingresa tu <code>ADMIN_KEY</code> de Cloudflare o abre <code>board.html#admin=TU_CLAVE</code> desde favoritos.</p>
+    <input type="password" id="inAdminKey" placeholder="Clave de presentador" autocomplete="off">
+    <div id="modalErr" style="color:var(--crimson);font-size:0.84rem;font-weight:700;margin-bottom:8px" class="hidden"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px">
+      <button class="btn-sm" id="bModalCancel">Cancelar</button>
+      <button class="btn-sm primary" id="bModalLogin">Entrar</button>
+    </div>
+  </div>
+</div>
+
+<script src="./engine.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var E = window.QAArenaEngine;
+  var qs = new URLSearchParams(location.search);
+  var API_BASE = (qs.get("api") || window.QAFORGE_API_BASE || "").replace(/\/$/, "");
+  function apiUrl(path) { return API_BASE ? (API_BASE + path) : ("." + path); }
+
+  var TOKEN_KEY = "qaforge_admin_token";
+  var SECRET_MEM = "";
+  var pollVersion = -1;
+  var roomIsOpen = true;
+  var demoMode = false;
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+  function fmtSec(ms) { return Math.max(1, Math.round((ms || 0) / 1000)) + " s"; }
+  function barColor(v) { return v >= 55 ? "var(--emerald)" : v >= 25 ? "var(--ochre)" : "var(--crimson)"; }
+  function getToken() { try { return sessionStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; } }
+  function setToken(tok) { try { if (tok) sessionStorage.setItem(TOKEN_KEY, tok); else sessionStorage.removeItem(TOKEN_KEY); } catch {} }
+  function toast(msg) {
+    var t = document.createElement("div"); t.className = "toast"; t.textContent = msg;
+    document.body.appendChild(t); setTimeout(function () { t.remove(); }, 2300);
+  }
+
+  function miniBars(e) {
+    var r = e.resources || { calidad: e.calidad || 0, velocidad: e.velocidad || 0, recursos: e.recursos || 0, reputacion: e.reputacion || 0 };
+    var keys = [["calidad", "CAL"], ["velocidad", "VEL"], ["recursos", "REC"], ["reputacion", "REP"]];
+    return '<div class="mini-bars">' + keys.map(function (k) {
+      var v = r[k[0]] || 0;
+      return '<div class="mb"><span>' + k[1] + ' ' + v + '</span><div class="mb-track"><div class="mb-fill" style="width:' + v + '%;background:' + barColor(v) + '"></div></div></div>';
+    }).join("") + '</div>';
+  }
+
+  function gradeCls(code) {
+    return code === "S+" ? "grade-s" : code === "A" ? "grade-a" : code === "B" ? "grade-b" : "grade-c";
+  }
+
+  function renderEntries(entries, meta) {
+    $("stRound").textContent = meta.round || 1;
+    $("stTotal").textContent = meta.totalPlayers != null ? meta.totalPlayers : entries.length;
+    $("stAvg").textContent = meta.avgScore || 0;
+
+    roomIsOpen = meta.isOpen !== false;
+    var pill = $("statusPill");
+    if (demoMode) { pill.className = "status-chip local"; pill.textContent = "Vista previa demo"; }
+    else if (!roomIsOpen) { pill.className = "status-chip"; pill.style.background = "var(--crimson-soft)"; pill.style.color = "var(--crimson)"; pill.style.borderColor = "var(--crimson-border)"; pill.textContent = "Pausada · Ronda #" + (meta.round || 1); }
+    else { pill.className = "status-chip"; pill.style = "margin:0"; pill.textContent = "En vivo · Ronda #" + (meta.round || 1); }
+
+    if (meta.joinCode) {
+      $("codeVal").textContent = meta.joinCode;
+      $("codeBadge").classList.remove("hidden");
+      if (getToken()) $("inJoinCode").value = meta.joinCode;
+    } else if (meta.requiresJoinCode) {
+      $("codeVal").textContent = "ACTIVO";
+      $("codeBadge").classList.remove("hidden");
+    } else {
+      $("codeBadge").classList.add("hidden");
+    }
+
+    if (getToken()) {
+      $("bToggleOpen").textContent = roomIsOpen ? "Pausar envíos" : "Reabrir envíos";
+      $("bToggleOpen").className = "btn-sm " + (roomIsOpen ? "" : "ok");
+    }
+
+    if (!entries.length) {
+      $("podium").classList.add("hidden");
+      $("awardsGrid").classList.add("hidden");
+      $("scoreTable").classList.add("hidden");
+      $("emptyState").classList.remove("hidden");
+      return;
+    }
+
+    $("emptyState").classList.add("hidden");
+
+    var normalized = entries.map(function (e) {
+      return {
+        rank: e.rank,
+        name: e.name,
+        score: e.score,
+        grade: e.grade || "A",
+        gradeLabel: e.gradeLabel || e.rankTitle || "",
+        durationMs: e.durationMs,
+        resources: e.resources || { calidad: e.calidad || 0, velocidad: e.velocidad || 0, recursos: e.recursos || 0, reputacion: e.reputacion || 0 }
+      };
+    });
+
+    var top3 = normalized.slice(0, 3);
+    var labels = ["1.º Mejor Sistema", "2.º Lugar", "3.º Lugar"];
+    $("podium").innerHTML = top3.map(function (e, i) {
+      return '<div class="pod p' + (i + 1) + '">' +
+        '<div style="font-size:0.8rem;font-weight:800;color:var(--muted)">' + labels[i] + '</div>' +
+        '<div style="font-family:Space Grotesk,sans-serif;font-size:1.3rem;font-weight:700;margin-top:4px">' + esc(e.name) + '</div>' +
+        '<div class="pod-score">' + e.score + ' <span style="font-size:0.9rem;color:var(--muted)">pts</span></div>' +
+        '<span class="grade-badge ' + gradeCls(e.grade) + '">' + esc(e.grade) + ' · ' + esc(e.gradeLabel) + '</span>' +
+      '</div>';
+    }).join("");
+    $("podium").classList.remove("hidden");
+
+    var awards = E.computeAwards(normalized);
+    $("awardsGrid").innerHTML = awards.map(function (a) {
+      return '<div class="award"><div class="award-icon">' + a.icon + '</div><div class="award-title">' + esc(a.title) + '</div><div class="award-winner">' + esc(a.winner) + '</div><div class="award-val">' + esc(a.value) + '</div></div>';
+    }).join("");
+    $("awardsGrid").classList.remove("hidden");
+
+    $("scoreBody").innerHTML = normalized.map(function (e) {
+      return '<tr>' +
+        '<td style="font-family:Space Grotesk,sans-serif;font-weight:700;color:var(--cobalt)">#' + e.rank + '</td>' +
+        '<td><strong>' + esc(e.name) + '</strong><div style="font-size:0.78rem;color:var(--muted)">' + esc(e.gradeLabel) + '</div></td>' +
+        '<td><span class="grade-badge ' + gradeCls(e.grade) + '">' + esc(e.grade) + '</span></td>' +
+        '<td class="hide-sm">' + miniBars(e) + '</td>' +
+        '<td style="text-align:right;font-variant-numeric:tabular-nums" class="hide-sm">' + fmtSec(e.durationMs) + '</td>' +
+        '<td style="text-align:right;font-family:Space Grotesk,sans-serif;font-weight:700;font-size:1.1rem;color:var(--cobalt)">' + e.score + '</td>' +
+      '</tr>';
+    }).join("");
+    $("scoreTable").classList.remove("hidden");
+  }
+
+  function showOffline() {
+    $("statusPill").className = "status-chip local";
+    $("statusPill").textContent = "Sin servidor (GitHub Pages)";
+    $("emptyTitle").textContent = "Listo para conectar a tu Cloudflare Worker";
+    $("emptyDesc").textContent = "Sin API conectada puedes revisar la vista previa demo. Al desplegar en Cloudflare (o pasar ?api=TU_WORKER en GitHub Pages), los puntajes de tu clase se sincronizan en vivo.";
+    $("bDemoMode").classList.remove("hidden");
+  }
+
+  function fetchBoard(force) {
+    if (demoMode) return;
+    if (location.protocol === "file:" && !API_BASE) { showOffline(); return; }
+    var path = "/api/leaderboard" + (!force && pollVersion >= 0 ? "?since=" + pollVersion : "");
+    var headers = {};
+    var tok = getToken();
+    if (tok) headers["Authorization"] = "Bearer " + tok;
+
+    fetch(apiUrl(path), { headers: headers, cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (data) {
+        if (data.changed === false) { roomIsOpen = data.isOpen !== false; return; }
+        pollVersion = data.version;
+        renderEntries(data.entries || [], data);
+      })
+      .catch(function () { if (pollVersion < 0) showOffline(); });
+  }
+
+  function showDemo() {
+    demoMode = true;
+    renderEntries([
+      { rank: 1, name: "Valeria S.", score: 1965, grade: "S+", gradeLabel: "Production Ready", durationMs: 118000, resources: { calidad: 100, velocidad: 78, recursos: 64, reputacion: 100 } },
+      { rank: 2, name: "Carlos R.", score: 1710, grade: "A", gradeLabel: "Arquitectura Sólida", durationMs: 132000, resources: { calidad: 92, velocidad: 66, recursos: 58, reputacion: 88 } },
+      { rank: 3, name: "Nadia C.", score: 1580, grade: "A", gradeLabel: "Arquitectura Sólida", durationMs: 124000, resources: { calidad: 88, velocidad: 50, recursos: 42, reputacion: 98 } },
+      { rank: 4, name: "Marco V.", score: 1120, grade: "B", gradeLabel: "Con Deuda Técnica", durationMs: 85000, resources: { calidad: 24, velocidad: 100, recursos: 88, reputacion: 18 } }
+    ], { round: 1, totalPlayers: 4, avgScore: 1594, isOpen: true, joinCode: "QA26" });
+  }
+
+  function activateAdmin(on) {
+    $("adminBar").classList.toggle("hidden", !on);
+    $("bAdminOpen").classList.toggle("hidden", on);
+  }
+
+  function authAdmin(key, silent) {
+    fetch(apiUrl("/api/admin/auth"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key: key })
+    })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+      .then(function (res) {
+        if (!res.ok || !res.data.token) {
+          if (!silent) { $("modalErr").textContent = res.data.error || "Clave incorrecta."; $("modalErr").classList.remove("hidden"); }
+          return;
+        }
+        SECRET_MEM = key;
+        setToken(res.data.token);
+        $("modalBg").classList.add("hidden");
+        $("inAdminKey").value = "";
+        activateAdmin(true);
+        if (res.data.joinCode) $("inJoinCode").value = res.data.joinCode;
+        pollVersion = -1;
+        fetchBoard(true);
+        toast("Quick-Access activado");
+      })
+      .catch(function () {
+        if (!silent) { $("modalErr").textContent = "No hay Cloudflare Worker conectado."; $("modalErr").classList.remove("hidden"); }
+      });
+  }
+
+  function patchRoom(payload, msg) {
+    var tok = getToken();
+    if (!tok) return;
+    fetch(apiUrl("/api/admin/room"), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + tok },
+      body: JSON.stringify(payload)
+    }).then(function (r) {
+      if (r.status === 401) { setToken(""); activateAdmin(false); toast("Sesión expirada"); return; }
+      if (r.ok) { pollVersion = -1; fetchBoard(true); toast(msg); }
+    });
+  }
+
+  var playUrl = location.protocol === "file:" ? "https://tu-usuario.github.io/qa-arena/" : location.origin + location.pathname.replace(/board(\.html)?$/i, "");
+  $("playUrlText").textContent = playUrl;
+  if (API_BASE) $("playLink").href = "./index.html?api=" + encodeURIComponent(API_BASE);
+
+  $("bAdminOpen").onclick = function () { $("modalErr").classList.add("hidden"); $("modalBg").classList.remove("hidden"); $("inAdminKey").focus(); };
+  $("bModalCancel").onclick = function () { $("modalBg").classList.add("hidden"); };
+  $("bModalLogin").onclick = function () { authAdmin($("inAdminKey").value.trim(), false); };
+  $("inAdminKey").onkeydown = function (e) { if (e.key === "Enter") authAdmin($("inAdminKey").value.trim(), false); };
+  $("bToggleOpen").onclick = function () { patchRoom({ isOpen: !roomIsOpen }, roomIsOpen ? "Envíos pausados" : "Envíos abiertos"); };
+  $("bReset").onclick = function () { if (window.confirm("¿Iniciar una nueva ronda limpia?")) patchRoom({ action: "reset" }, "Nueva ronda iniciada"); };
+  $("bSaveCode").onclick = function () { var c = $("inJoinCode").value.trim().toUpperCase(); patchRoom({ joinCode: c || null }, c ? "Código activado: " + c : "Código desactivado"); };
+  $("bCopyQuick").onclick = function () {
+    var k = SECRET_MEM || window.prompt("Ingresa tu ADMIN_KEY:", "");
+    if (!k) return;
+    var link = location.origin + location.pathname + location.search + "#admin=" + encodeURIComponent(k);
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(function () { toast("Quick-Access copiado"); });
+    else window.prompt("Guarda este link privado:", link);
+  };
+  $("bLogout").onclick = function () { setToken(""); SECRET_MEM = ""; activateAdmin(false); toast("Saliste del modo presentador"); };
+  $("bFullscreen").onclick = function () { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(function () {}); else document.exitFullscreen().catch(function () {}); };
+  $("bDemoMode").onclick = showDemo;
+
+  if (getToken()) activateAdmin(true);
+  var hm = (location.hash || "").match(/admin=([^&]+)/i);
+  if (hm) {
+    try { history.replaceState(null, "", location.pathname + location.search); } catch {}
+    authAdmin(decodeURIComponent(hm[1]), true);
+  }
+  fetchBoard(true);
+  setInterval(function () { fetchBoard(false); }, 2500);
+})();
+</script>
+</body>
+</html>
