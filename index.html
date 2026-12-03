@@ -62,8 +62,10 @@
   <!-- 2. Lobby -->
   <main class="screen lobby hidden" id="scLobby">
     <div class="lobby-head">
+      <span class="room-chip">Sala <b id="lobbyRoom">main</b></span>
       <h2 id="lobbyTitle">Ya estás dentro</h2>
       <p id="lobbySub">La partida empieza cuando el presentador la inicie.</p>
+      <p class="term" aria-hidden="true"><span>$</span> esperando al presentador<i></i></p>
     </div>
     <div class="crowd" id="crowd" aria-live="polite"></div>
     <div class="lobby-foot">
@@ -76,6 +78,7 @@
   <!-- 3. Ronda: decisión y revelación -->
   <main class="screen round hidden" id="scRound">
     <section class="panel question" id="question">
+      <div class="countdown" id="countdown" aria-hidden="true"><i></i></div>
       <div class="timer" id="timer" role="timer" aria-label="Tiempo restante"><b id="timerSec">25</b></div>
       <div class="q-text">
         <div class="q-meta"><span class="steps" id="steps"></span><span id="qNum"></span><span class="q-tag" id="qTag"></span></div>
@@ -91,7 +94,7 @@
 
   <!-- 4. Final -->
   <main class="screen final hidden" id="scFinal">
-    <section class="panel final-you" id="finalYou"></section>
+    <section class="panel final-you" id="finalYou" aria-live="polite"></section>
     <section class="final-side">
       <div class="podium" id="podium"></div>
       <div class="awards" id="awards"></div>

@@ -124,7 +124,7 @@
     function mk(id, av, strategy) {
       var res = E.createResources(deck.resources);
       return { playerId: id, avatar: av, strategy: strategy, resources: res, crises: {}, speedBonus: 0, penalties: 0,
-        score: E.calcSystemScore(res, 0, 0), lastDelta: 0, rank: 0, rankMove: 0, lastChoice: null, lastSpeedPts: 0, lastCrises: [] };
+        score: E.calcSystemScore(res, 0, 0), lastDelta: 0, rank: 0, rankMove: 0, lastChoice: null, lastSpeedPts: 0, lastCrises: [], history: [] };
     }
     this.you = playerId;
     this.players = [mk(playerId, avatar, null)].concat((deck.bots || []).map(function (b, i) {
@@ -146,7 +146,7 @@
     var deck = this.deck;
     this.players.forEach(function (p) {
       p.resources = E.createResources(deck.resources); p.crises = {}; p.speedBonus = 0; p.penalties = 0;
-      p.score = E.calcSystemScore(p.resources, 0, 0); p.rank = 0; p.rankMove = 0; p.lastDelta = 0;
+      p.score = E.calcSystemScore(p.resources, 0, 0); p.rank = 0; p.rankMove = 0; p.lastDelta = 0; p.history = [];
     });
     E.rankParticipants(this.players);
     this.startRound(0);
@@ -161,26 +161,46 @@
     this.roundEndsAt = this.roundStartedAt + (r.timeLimit || 25) * 1000;
     this.players.forEach(function (p) { p.lastChoice = null; p.lastDelta = 0; p.lastSpeedPts = 0; p.lastCrises = []; });
     clearTimeout(this.timer);
+    (this.botTimers || []).forEach(clearTimeout);
+    this.botTimers = [];
+    var limit = r.timeLimit || 25;
+    // Cada bot "piensa" su propio tiempo y vota durante el conteo
+    this.players.forEach(function (p) {
+      if (p.playerId === self.you) return;
+      var pick = E.pickBotOption(p, r);
+      var waitMs = Math.max(1500, (limit - pick.timeLeftSec) * 1000);
+      self.botTimers.push(setTimeout(function () {
+        if (self.phase !== "DECISION" || self.roundIndex !== idx) return;
+        self.votes[p.playerId] = { optionIndex: pick.optionIndex, timeLeftSec: Math.max(0, (self.roundEndsAt - Date.now()) / 1000) };
+        self.afterVote();
+      }, waitMs));
+    });
     this.timer = setTimeout(function () { self.resolve(); }, this.roundEndsAt - Date.now());
+    this.emit();
+  };
+  LocalRoom.prototype.afterVote = function () {
+    var self = this;
+    var all = this.players.every(function (p) { return !!self.votes[p.playerId]; });
+    if (all) {
+      var endsAt = Math.min(this.roundEndsAt, Date.now() + 3000);
+      if (endsAt < this.roundEndsAt) {
+        this.roundEndsAt = endsAt;
+        clearTimeout(this.timer);
+        this.timer = setTimeout(function () { self.resolve(); }, endsAt - Date.now());
+      }
+    }
     this.emit();
   };
   LocalRoom.prototype.vote = function (optionIndex) {
     if (this.phase !== "DECISION" || this.votes[this.you]) return;
     var self = this;
-    var r = this.deck.rounds[this.roundIndex];
-    var limit = r.timeLimit || 25;
     this.votes[this.you] = { optionIndex: optionIndex, timeLeftSec: Math.max(0, (this.roundEndsAt - Date.now()) / 1000) };
-    this.players.forEach(function (p) {
-      if (p.playerId === self.you) return;
-      var pick = E.pickBotOption(p, r);
-      self.votes[p.playerId] = { optionIndex: pick.optionIndex, timeLeftSec: Math.min(limit, pick.timeLeftSec) };
-    });
-    this.emit();
-    setTimeout(function () { self.resolve(); }, 900);
+    this.afterVote();
   };
   LocalRoom.prototype.resolve = function () {
     if (this.phase !== "DECISION") return;
     clearTimeout(this.timer);
+    (this.botTimers || []).forEach(clearTimeout);
     var self = this;
     var r = this.deck.rounds[this.roundIndex];
     // Si el tiempo se acaba sin que votes, los bots igual juegan
@@ -195,6 +215,7 @@
       if (!v) { p.lastDelta = 0; p.lastChoice = null; p.lastSpeedPts = 0; p.lastCrises = []; p.rankMove = 0; return; }
       var res = E.applyChoice(p, r.options[v.optionIndex], v.timeLeftSec, r.timeLimit || 25);
       p.lastChoice = v.optionIndex;
+      p.history[self.roundIndex] = v.optionIndex;
       p.lastSpeedPts = res.speedPts;
       p.lastCrises = res.newCrises.map(function (c) { return c.title; });
     });
@@ -234,7 +255,12 @@
         resources: Object.assign({}, p.resources), score: p.score, lastDelta: p.lastDelta,
         rank: p.rank, rankMove: p.rankMove, voted: !!self.votes[p.playerId],
         lastChoice: reveal ? p.lastChoice : null, lastSpeedPts: reveal ? p.lastSpeedPts : 0,
-        lastCrises: reveal ? p.lastCrises : [], diagnosis: { grade: g.code, title: g.label, note: "" }
+        lastCrises: reveal ? p.lastCrises : [], diagnosis: { grade: g.code, title: g.label, note: "" },
+        history: self.phase === "FINISHED" ? self.deck.rounds.map(function (rd, i) {
+          var o = p.history[i];
+          var opt = o == null ? null : rd.options[o];
+          return { round: i, tag: rd.tag, option: o == null ? null : o, label: opt ? opt.label : null, archetype: opt ? opt.archetype : null };
+        }) : undefined
       };
     });
     var awards = null;
@@ -292,19 +318,41 @@
     if (m < 0) return '<span class="mv down">▼' + Math.abs(m) + "</span>";
     return '<span class="mv same">–</span>';
   }
-  function rankingRows(ranking, resources, meId, limit) {
+  function rankingRows(ranking, resources, meId, limit, selId, noDelta) {
     var list = limit ? ranking.slice(0, limit) : ranking;
     return list.map(function (p) {
       var d = p.lastDelta || 0;
-      return '<li class="rank-row' + (p.playerId === meId ? " me" : "") + '">' +
+      return '<li class="rank-li"><button type="button" class="rank-row' + (p.playerId === meId ? " me" : "") + (p.playerId === selId ? " sel" : "") + '" data-pid="' + esc(p.playerId) + '">' +
         '<span class="pos">' + p.rank + "</span>" +
         avatarHtml(p.avatar, "sm", false) +
         '<span class="nm">' + esc(p.avatar && p.avatar.name) + (p.playerId === meId ? ' <small>tú</small>' : "") + "</span>" +
         miniBars(resources, p.resources) +
         rankMove(p.rankMove || 0) +
-        '<span class="sc">' + p.score + (d ? '<small class="' + (d > 0 ? "pos" : "neg") + '">' + (d > 0 ? "+" : "") + d + "</small>" : "") + "</span>" +
-        "</li>";
+        '<span class="sc">' + p.score + (d && !noDelta ? '<small class="' + (d > 0 ? "pos" : "neg") + '">' + (d > 0 ? "+" : "") + d + "</small>" : "") + "</span>" +
+        "</button></li>";
     }).join("");
+  }
+  // Panel de detalle de un jugador (podio final): barras, grado y sus decisiones ronda a ronda
+  function playerDetail(p, total, resources, isMe) {
+    var dg = p.diagnosis || { grade: "B", title: "" };
+    var bars = resources.map(function (res) {
+      var v = p.resources[res.id];
+      return '<div class="final-bar"><span>' + esc(res.label) + '</span><div class="res-track"><div class="res-fill" style="width:' + v + "%;background:" + barColor(v) + '"></div></div><span class="mono">' + v + "</span></div>";
+    }).join("");
+    var hist = (p.history || []).map(function (h) {
+      var st = h.option == null ? null : OPTION_STYLES[h.option];
+      return '<li class="hist-row">' +
+        '<span class="hist-n">' + (h.round + 1) + "</span>" +
+        (st ? '<span class="glyph sm ' + st.cls + '">' + st.glyph + "</span>" : '<span class="glyph sm none">··</span>') +
+        '<span class="hist-txt"><b>' + esc(h.archetype || "Sin decisión") + "</b> " + esc(h.label || "Se acabó el tiempo") + "</span></li>";
+    }).join("");
+    return '<div class="detail-head">' + avatarHtml(p.avatar, "xl") +
+      '<div class="detail-id"><div class="detail-name">' + esc(p.avatar && p.avatar.name) + (isMe ? " <small>tú</small>" : "") + "</div>" +
+      '<div class="detail-rank"><span class="big-rank">#' + p.rank + " <small>de " + total + "</small></span>" +
+      '<span class="mono detail-score">' + p.score + " pts</span></div>" +
+      '<span class="grade ' + gradeCls(dg.grade) + '">' + esc(dg.grade) + " · " + esc(dg.title) + "</span></div></div>" +
+      '<div class="final-bars">' + bars + "</div>" +
+      (hist ? '<ol class="hist">' + hist + "</ol>" : "");
   }
   function toast(msg) {
     var t = document.createElement("div");
@@ -330,6 +378,6 @@
     OPTION_STYLES: OPTION_STYLES,
     esc: esc, barColor: barColor, gradeCls: gradeCls, avatarHtml: avatarHtml,
     deltaChips: deltaChips, miniBars: miniBars, rankMove: rankMove, rankingRows: rankingRows,
-    toast: toast, loadDeck: loadDeck
+    toast: toast, loadDeck: loadDeck, playerDetail: playerDetail
   };
 })(window);

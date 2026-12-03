@@ -12,6 +12,7 @@
   var hostId = C.storedId("qa_arena_host_id_v1", "h_");
   var renderedKey = "";
   var timerId = null;
+  var selectedId = null;
 
   var playUrl = location.origin + location.pathname.replace(/board(\.html)?$/i, "");
   var params = [];
@@ -115,14 +116,18 @@
         cards[i].querySelector(".opt-reveal").innerHTML = '<span class="opt-arch">' + esc(o.archetype || "") + "</span>" +
           '<div class="chips">' + C.deltaChips(s.resources, o.effects) + "</div>" +
           '<div class="dist"><span class="dist-track"><i style="width:' + d.pct + '%"></i></span>' + d.count + " · " + d.pct + "%</div>";
+        var maxPct = Math.max.apply(null, (s.distribution || [{ pct: 0 }]).map(function (x) { return x.pct; }));
+        cards[i].classList.toggle("top-pick", d.pct > 0 && d.pct === maxPct);
       }
       $("sideList").innerHTML = C.rankingRows(s.ranking, s.resources, null, 8);
     }
     var voted = s.ranking.filter(function (p) { return p.voted; });
     if (!reveal) {
-      $("strip").innerHTML = '<div class="grow"><div class="strip-title">Cada quien decide en su pantalla</div><div class="strip-sub">No hay respuestas malas: cada camino mueve distinto Calidad, Velocidad, Recursos y Reputación.</div></div>' +
+      var allIn = voted.length === s.ranking.length && voted.length > 0;
+      $("strip").innerHTML = '<div class="grow"><div class="strip-title">' + (allIn ? "Todos decidieron: revelando…" : "Cada quien decide en su pantalla") + '</div><div class="strip-sub">No hay respuestas malas: cada camino mueve distinto Calidad, Velocidad, Recursos y Reputación.</div></div>' +
         '<div class="voters">' + voted.slice(0, 12).map(function (p) { return Av.html(p.avatar, "", false); }).join("") + "</div>" +
-        '<span class="vote-big">' + voted.length + "/" + s.ranking.length + "</span>";
+        '<span class="vote-big">' + voted.length + "/" + s.ranking.length + "</span>" +
+        '<div class="strip-clock"><b id="stripSec">–</b><span>s</span></div>';
     } else {
       var top = s.distribution ? s.distribution.reduce(function (best, d, i) { return d.count > best.c ? { c: d.count, i: i } : best; }, { c: -1, i: 0 }) : null;
       $("strip").innerHTML = '<div class="grow"><div class="strip-title">' + (top && top.c > 0 ? "La sala prefirió: " + esc(r.options[top.i].label) : "Nadie decidió en esta ronda") +
@@ -135,7 +140,7 @@
     clearInterval(timerId);
     var t = $("timer");
     if (!state || state.phase !== "DECISION" || !state.roundEndsAt) {
-      t.classList.add("off"); t.classList.remove("urgent"); $("timerSec").textContent = "–"; t.style.setProperty("--p", 0); return;
+      t.classList.add("off"); t.classList.remove("urgent"); $("timerSec").textContent = "–"; t.style.setProperty("--p", 0); $("countdown").style.setProperty("--p", 0); return;
     }
     t.classList.remove("off");
     var limit = (state.round && state.round.timeLimit) || 25;
@@ -144,6 +149,9 @@
       $("timerSec").textContent = Math.ceil(left);
       t.style.setProperty("--p", Math.min(1, left / limit));
       t.classList.toggle("urgent", left <= 6);
+      $("countdown").style.setProperty("--p", Math.min(1, left / limit));
+      $("countdown").classList.toggle("urgent", left <= 6);
+      if ($("stripSec")) $("stripSec").textContent = Math.ceil(left);
       if (left <= 0) clearInterval(timerId);
     }
     step();
@@ -153,15 +161,25 @@
   function renderFinal(s) {
     show("bFinal");
     var r = s.ranking;
+    if (!selectedId || !r.some(function (p) { return p.playerId === selectedId; })) selectedId = r[0] && r[0].playerId;
+    var sel = r.filter(function (p) { return p.playerId === selectedId; })[0];
+    $("finalYou").innerHTML = sel ? C.playerDetail(sel, r.length, s.resources, false) : "<h2>Sin jugadores</h2>";
     $("podium").innerHTML = r.slice(0, 3).map(function (p, i) {
-      return '<div class="pod p' + (i + 1) + '"><span class="bob">' + Av.html(p.avatar, "lg") + '</span><span class="pod-name">' + esc(p.avatar.name) + "</span>" +
-        '<div class="pod-block"><b>' + (i + 1) + "</b><span>" + p.score + " pts · " + esc(p.diagnosis ? p.diagnosis.grade : "") + "</span></div></div>";
+      return '<button type="button" class="pod p' + (i + 1) + (p.playerId === selectedId ? " sel" : "") + '" data-pid="' + esc(p.playerId) + '" aria-label="Ver resultado de ' + esc(p.avatar.name) + '">' +
+        '<span class="bob">' + Av.html(p.avatar, "xl") + '</span><span class="pod-name">' + esc(p.avatar.name) + "</span>" +
+        '<span class="pod-block"><b>' + (i + 1) + "</b><span>" + p.score + " pts · " + esc(p.diagnosis ? p.diagnosis.grade : "") + "</span></span></button>";
     }).join("");
     $("awards").innerHTML = (s.awards || []).map(function (a) {
       return '<div class="award"><div class="award-title">' + a.icon + " " + esc(a.title) + '</div><div class="award-win">' + esc(a.winnerName) + '</div><div class="award-val">' + esc(a.value) + "</div></div>";
     }).join("");
-    $("finalList").innerHTML = C.rankingRows(r.slice(3), s.resources, null, 6);
+    $("finalList").innerHTML = C.rankingRows(r.slice(3), s.resources, null, 0, selectedId, true);
   }
+  $("bFinal").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-pid]");
+    if (!b || !state) return;
+    selectedId = b.getAttribute("data-pid");
+    renderFinal(state);
+  });
 
   // ---------- Controles ----------
   $("btnHost").onclick = function () { $("hostModal").classList.remove("hidden"); $("inKey").focus(); };

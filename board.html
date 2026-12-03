@@ -58,13 +58,15 @@
   <main class="screen empty" id="bEmpty"><div><h2>Conectando con la sala…</h2><p id="emptyMsg"></p></div></main>
 
   <main class="screen b-lobby hidden" id="bLobby">
-    <h1>Entra desde tu laptop o celular<span id="lobbyUrl"></span></h1>
+    <div class="lobby-head"><h1>Entra desde tu laptop o celular<span id="lobbyUrl"></span></h1>
+      <p class="term" aria-hidden="true"><span>$</span> esperando jugadores<i></i></p></div>
     <div class="crowd" id="bCrowd"></div>
     <div class="lobby-foot"><span class="vote-big" id="bCount">0</span><span>jugadores listos</span></div>
   </main>
 
   <main class="screen b-round hidden" id="bRound">
     <section class="panel question" id="question">
+      <div class="countdown" id="countdown" aria-hidden="true"><i></i></div>
       <div class="timer" id="timer"><b id="timerSec">25</b></div>
       <div class="q-text">
         <div class="q-meta"><span class="steps" id="steps"></span><span id="qNum"></span><span class="q-tag" id="qTag"></span></div>
@@ -79,11 +81,13 @@
   </main>
 
   <main class="screen final hidden" id="bFinal">
-    <section class="final-side" style="grid-column:1 / -1;grid-template-rows:auto auto minmax(0,1fr)">
+    <section class="panel final-you" id="finalYou" aria-live="polite"></section>
+    <section class="final-side">
       <div class="podium" id="podium"></div>
       <div class="awards" id="awards"></div>
       <ol class="rank-list" id="finalList"></ol>
     </section>
+    <p class="final-actions strip-sub">Toca a cualquier persona del podio o de la lista para ver su resultado a la izquierda.</p>
   </main>
 </div>
 
