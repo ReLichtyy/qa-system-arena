@@ -1,6 +1,5 @@
-// Configuración de conexión al Cloudflare Worker (Durable Object ArenaRoom)
-// - Si corres con `npm run dev` o desplegado en Cloudflare Workers, déjalo vacío ("").
-// - Si publicas el frontend en GitHub Pages, pega aquí la URL de tu Worker desplegado:
-//   Ej.: window.QAFORGE_WS_BASE = "https://qaforge-system-arena.tu-subdominio.workers.dev";
-// - También puedes sobreescribirla por URL: ?ws=https://tu-worker.workers.dev&room=main
-window.QAFORGE_WS_BASE = window.QAFORGE_WS_BASE || "";
+// Conexión al Cloudflare Worker (Durable Object ArenaRoom) — QA System Arena
+// - Servido desde el propio Worker (wrangler dev / workers.dev): se usa el mismo origen.
+// - Servido desde GitHub Pages: se conecta a este Worker desplegado.
+// - Se puede sobreescribir por URL: ?ws=https://otro-worker.workers.dev&room=main
+window.QAFORGE_WS_BASE = window.QAFORGE_WS_BASE || (/github\.io$/i.test(location.hostname) ? "https://qaforge-system-arena.chessdeska.workers.dev" : "");
