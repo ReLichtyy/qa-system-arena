@@ -8,22 +8,23 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=7">
+<link rel="stylesheet" href="./styles.css?v=8">
+<script src="./fit.js?v=8"></script>
 <style>
   .join-url { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
   .join-url small { color: var(--muted); font-weight: 700; font-size: 0.8rem; white-space: nowrap; }
-  .join-url b { font-family: "JetBrains Mono", monospace; font-size: clamp(0.9rem, 2vh, 1.2rem); color: var(--o2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .join-url b { font-family: "JetBrains Mono", monospace; font-size: clamp(0.9rem, calc(var(--vh) * 2), 1.2rem); color: var(--o2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .host-bar { display: flex; gap: 8px; align-items: center; }
   .b-lobby { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--gap); text-align: center; }
-  .b-lobby h1 { font-size: clamp(2rem, 7vh, 4.2rem); font-weight: 800; }
+  .b-lobby h1 { font-size: clamp(2rem, calc(var(--vh) * 7), 4.2rem); font-weight: 800; }
   .b-lobby h1 span { display: block; font-family: "JetBrains Mono", monospace; color: var(--o2); font-size: 0.55em; margin-top: 10px; word-break: break-all; }
-  .b-lobby .crowd-item .bit { width: clamp(56px, 9vh, 84px); height: clamp(56px, 9vh, 84px); }
+  .b-lobby .crowd-item .bit { width: clamp(56px, calc(var(--vh) * 9), 84px); height: clamp(56px, calc(var(--vh) * 9), 84px); }
   .b-round { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--gap); }
   .b-round.with-side { grid-template-columns: minmax(0, 1fr) minmax(260px, 0.36fr); }
   .b-round.with-side .question, .b-round.with-side .strip { grid-column: 1 / -1; }
-  .b-round .question h2 { font-size: clamp(1.3rem, 3.8vh, 2.3rem); }
-  .b-round .q-prompt { -webkit-line-clamp: 3; font-size: clamp(0.95rem, 2.2vh, 1.2rem); }
-  .b-round .opt-title { font-size: clamp(1.05rem, 2.8vh, 1.55rem); }
+  .b-round .question h2 { font-size: clamp(1.3rem, calc(var(--vh) * 3.8), 2.3rem); }
+  .b-round .q-prompt { -webkit-line-clamp: 3; font-size: clamp(0.95rem, calc(var(--vh) * 2.2), 1.2rem); }
+  .b-round .opt-title { font-size: clamp(1.05rem, calc(var(--vh) * 2.8), 1.55rem); }
   .b-round .opt-text { -webkit-line-clamp: 3; }
   .side { display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 14px; }
   .side h3 { font-size: 1.05rem; }
@@ -31,7 +32,7 @@
   .side .rank-row { grid-template-columns: 22px 28px minmax(0, 1fr) 28px 58px; }
   .side .rank-row .mini-bars { display: none; }
   .host-bar .btn.toggle[aria-pressed="false"] { opacity: 0.6; text-decoration: line-through; }
-  .vote-big { font-family: "JetBrains Mono", monospace; font-size: clamp(1.4rem, 4vh, 2.2rem); font-weight: 800; }
+  .vote-big { font-family: "JetBrains Mono", monospace; font-size: clamp(1.4rem, calc(var(--vh) * 4), 2.2rem); font-weight: 800; }
   .empty { height: 100%; display: grid; place-items: center; text-align: center; color: var(--muted); }
 </style>
 </head>
@@ -43,7 +44,7 @@
       <span class="brand-text"><span class="brand-name">System Arena</span><br><span class="brand-room" id="roomLabel">Proyector</span></span>
     </a>
     <a class="made-by" href="https://deska.dev/@rih" target="_blank" rel="noopener" aria-label="Hecho por rih en deska.dev (se abre en otra pestaña)">
-      <span class="mb-dot" aria-hidden="true"></span><span class="mb-txt">made by</span><b>@rih</b>
+      <span class="mb-txt">made by</span><b>@rih</b>
     </a>
     <div class="join-url"><small>Entra en</small><b id="joinUrl"></b></div>
     <div class="top-right">
@@ -135,11 +136,11 @@
   <button class="btn sm pfs-close" id="btnPodiumClose" type="button">Cerrar <kbd>Esc</kbd></button>
 </div>
 
-<script src="./config.js?v=7"></script>
-<script src="./engine.js?v=7"></script>
-<script src="./avatars.js?v=7"></script>
-<script src="./data/scenarios-fallback.js?v=7"></script>
-<script src="./arena-client.js?v=7"></script>
-<script src="./board.js?v=7"></script>
+<script src="./config.js?v=8"></script>
+<script src="./engine.js?v=8"></script>
+<script src="./avatars.js?v=8"></script>
+<script src="./data/scenarios-fallback.js?v=8"></script>
+<script src="./arena-client.js?v=8"></script>
+<script src="./board.js?v=8"></script>
 </body>
 </html>
