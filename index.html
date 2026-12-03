@@ -22,6 +22,7 @@
     <div class="top-right">
       <span class="score-pill hidden" id="scorePill">0 pts</span>
       <span class="conn" id="conn"><span id="connText">Conectando</span></span>
+      <button class="btn sm ghost hidden" id="btnLeave" type="button" title="Salir de la sala y volver al inicio">Salir</button>
       <button class="btn sm" id="btnRanking" aria-controls="drawer" aria-expanded="false">Ranking <span class="count" id="rankCount">0</span></button>
     </div>
   </header>
@@ -79,7 +80,7 @@
   <main class="screen round hidden" id="scRound">
     <section class="panel question" id="question">
       <div class="countdown" id="countdown" aria-hidden="true"><i></i></div>
-      <div class="timer" id="timer" role="timer" aria-label="Tiempo restante"><b id="timerSec">25</b></div>
+      <div class="timer" id="timer" role="timer" aria-label="Tiempo restante"><b id="timerSec">25</b><small id="timerLbl">seg</small></div>
       <div class="q-text">
         <div class="q-meta"><span class="steps" id="steps"></span><span id="qNum"></span><span class="q-tag" id="qTag"></span></div>
         <h2 id="qTitle"></h2>
@@ -89,6 +90,7 @@
       <pre class="code-block hidden" id="qCode"></pre>
     </section>
     <section class="options" id="options" aria-label="Opciones"></section>
+    <div class="pause-veil hidden" id="pauseVeil" role="status"><b>II</b><span id="pauseMsg">El presentador pausó el reloj</span></div>
     <section class="panel strip" id="strip" aria-live="polite"></section>
   </main>
 

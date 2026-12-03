@@ -30,6 +30,7 @@
   .side .rank-list { overflow: hidden; }
   .side .rank-row { grid-template-columns: 22px 28px minmax(0, 1fr) 28px 58px; }
   .side .rank-row .mini-bars { display: none; }
+  .host-bar .btn.toggle[aria-pressed="false"] { opacity: 0.6; text-decoration: line-through; }
   .vote-big { font-family: "JetBrains Mono", monospace; font-size: clamp(1.4rem, 4vh, 2.2rem); font-weight: 800; }
   .empty { height: 100%; display: grid; place-items: center; text-align: center; color: var(--muted); }
 </style>
@@ -46,10 +47,13 @@
       <span class="conn" id="conn"><span id="connText">Conectando</span></span>
       <div class="host-bar hidden" id="hostBar">
         <button class="btn primary" id="hStart" type="button">Iniciar partida</button>
-        <button class="btn primary" id="hReveal" type="button">Revelar ahora</button>
-        <button class="btn primary" id="hNext" type="button">Siguiente ronda</button>
+        <button class="btn" id="hPause" type="button" title="Pausa el reloj activo (tecla P)">Pausar</button>
+        <button class="btn primary" id="hReveal" type="button" title="Cierra la ronda ya (Enter)">Revelar ahora</button>
+        <button class="btn primary" id="hNext" type="button" title="Salta la cuenta (Enter)">Siguiente ronda</button>
+        <button class="btn sm toggle" id="hAuto" type="button" aria-pressed="true" title="Avance automático 6 s después de revelar (tecla A)">Auto 6 s</button>
         <button class="btn sm" id="hReset" type="button">Reiniciar</button>
       </div>
+      <button class="btn sm toggle hidden" id="btnView" type="button" title="Qué mostrar entre rondas (tecla V)">Entre rondas: ranking</button>
       <button class="btn sm" id="btnHost" type="button">Soy el presentador</button>
       <button class="btn sm" id="btnFull" type="button">Pantalla completa</button>
     </div>
@@ -67,7 +71,7 @@
   <main class="screen b-round hidden" id="bRound">
     <section class="panel question" id="question">
       <div class="countdown" id="countdown" aria-hidden="true"><i></i></div>
-      <div class="timer" id="timer"><b id="timerSec">25</b></div>
+      <div class="timer" id="timer"><b id="timerSec">25</b><small id="timerLbl">seg</small></div>
       <div class="q-text">
         <div class="q-meta"><span class="steps" id="steps"></span><span id="qNum"></span><span class="q-tag" id="qTag"></span></div>
         <h2 id="qTitle"></h2>
@@ -76,8 +80,25 @@
       <pre class="code-block hidden" id="qCode"></pre>
     </section>
     <section class="options" id="options"></section>
+    <div class="pause-veil hidden" id="pauseVeil" role="status"><b>II</b><span>Reloj en pausa</span></div>
     <aside class="panel side hidden" id="side"><h3>Top de la ronda</h3><ol class="rank-list" id="sideList"></ol></aside>
     <section class="panel strip" id="strip"></section>
+  </main>
+
+  <!-- Entre rondas: solo el leaderboard, con la cuenta a la siguiente ronda -->
+  <main class="screen lb hidden" id="bBoard">
+    <header class="panel lb-head">
+      <div class="lb-title">
+        <span class="q-meta"><span class="steps" id="lbSteps"></span><span id="lbNum"></span></span>
+        <h2>Leaderboard</h2>
+        <p class="lb-pref" id="lbPref"></p>
+      </div>
+      <div class="lb-next" id="lbNext">
+        <div class="timer k-next" id="lbTimer"><b id="lbSec">6</b><small id="lbLbl">sigue</small></div>
+        <span id="lbNextTxt"></span>
+      </div>
+    </header>
+    <ol class="lb-list" id="lbList"></ol>
   </main>
 
   <main class="screen final hidden" id="bFinal">
@@ -94,7 +115,7 @@
 <div class="modal-bg hidden" id="hostModal" role="dialog" aria-modal="true" aria-labelledby="hostTitle">
   <div class="panel modal">
     <h3 id="hostTitle">Controles del presentador</h3>
-    <p>Escribe la clave de presentador para iniciar la partida, revelar resultados y pasar de ronda desde esta pantalla.</p>
+    <p>Escribe la clave de presentador para iniciar la partida, pausar el reloj, revelar y pasar de ronda desde esta pantalla. Teclas: <kbd>Enter</kbd> avanza, <kbd>P</kbd> pausa, <kbd>A</kbd> automático, <kbd>V</kbd> vista.</p>
     <input class="field" id="inKey" type="password" autocomplete="off" placeholder="Clave de presentador">
     <div style="display:flex;gap:8px;justify-content:flex-end">
       <button class="btn" id="btnHostCancel" type="button">Cancelar</button>

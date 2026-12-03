@@ -96,6 +96,15 @@
     if (obj && this.ws && this.ws.readyState === 1) { this.ws.send(JSON.stringify(obj)); return true; }
     return false;
   };
+  // Cierra la conexión actual y abre otra con un saludo distinto (p. ej. salir de la sala -> WATCH)
+  ArenaSocket.prototype.reconnect = function (hello) {
+    var old = this.ws;
+    this.ws = null;
+    this.closedByUser = true;
+    clearInterval(this.pingTimer);
+    if (old) { try { old.close(1000, "rejoin"); } catch (e) {} }
+    this.connect(hello);
+  };
   ArenaSocket.prototype.now = function () { return Date.now() + this.clockOffset; };
 
   // ==================== LocalRoom (práctica con bots) ====================
@@ -107,16 +116,25 @@
     { body: "server", color: "#FF7A45", eyes: "wink", hat: "headset", badge: "SEC" }
   ];
 
+  var REVEAL_AUTO_MS = 6000;
+
   function LocalRoom(deck, onState) {
+    var self = this;
     this.deck = deck;
     this.onState = onState;
     this.phase = "LOBBY";
     this.roundIndex = 0;
     this.roundStartedAt = 0;
     this.roundEndsAt = 0;
+    this.nextAt = 0;
+    this.paused = false;
+    this.pausedAt = 0;
+    this.autoAdvance = true;
+    this.botDue = [];
     this.votes = {};
     this.players = [];
-    this.timer = null;
+    // Un solo reloj revisa todos los plazos: así pausar es correr las fechas, no cancelar timers
+    this.loop = setInterval(function () { self.tick(); }, 150);
   }
   LocalRoom.prototype.now = function () { return Date.now(); };
   LocalRoom.prototype.join = function (playerId, avatar) {
@@ -154,88 +172,113 @@
   LocalRoom.prototype.startRound = function (idx) {
     var self = this;
     var r = this.deck.rounds[idx];
+    var limit = r.timeLimit || 25;
     this.phase = "DECISION";
     this.roundIndex = idx;
     this.votes = {};
+    this.paused = false;
+    this.nextAt = 0;
     this.roundStartedAt = Date.now();
-    this.roundEndsAt = this.roundStartedAt + (r.timeLimit || 25) * 1000;
+    this.roundEndsAt = this.roundStartedAt + limit * 1000;
     this.players.forEach(function (p) { p.lastChoice = null; p.lastDelta = 0; p.lastSpeedPts = 0; p.lastCrises = []; });
-    clearTimeout(this.timer);
-    (this.botTimers || []).forEach(clearTimeout);
-    this.botTimers = [];
-    var limit = r.timeLimit || 25;
     // Cada bot "piensa" su propio tiempo y vota durante el conteo
-    this.players.forEach(function (p) {
-      if (p.playerId === self.you) return;
+    this.botDue = this.players.filter(function (p) { return p.playerId !== self.you; }).map(function (p) {
       var pick = E.pickBotOption(p, r);
-      var waitMs = Math.max(1500, (limit - pick.timeLeftSec) * 1000);
-      self.botTimers.push(setTimeout(function () {
-        if (self.phase !== "DECISION" || self.roundIndex !== idx) return;
-        self.votes[p.playerId] = { optionIndex: pick.optionIndex, timeLeftSec: Math.max(0, (self.roundEndsAt - Date.now()) / 1000) };
-        self.afterVote();
-      }, waitMs));
+      return { id: p.playerId, optionIndex: pick.optionIndex, at: self.roundStartedAt + Math.max(1500, (limit - pick.timeLeftSec) * 1000) };
     });
-    this.timer = setTimeout(function () { self.resolve(); }, this.roundEndsAt - Date.now());
     this.emit();
+  };
+  LocalRoom.prototype.tick = function () {
+    if (this.paused) return;
+    var now = Date.now();
+    var self = this;
+    if (this.phase === "DECISION") {
+      var changed = false;
+      this.botDue = this.botDue.filter(function (b) {
+        if (b.at > now) return true;
+        self.votes[b.id] = { optionIndex: b.optionIndex, timeLeftSec: Math.max(0, (self.roundEndsAt - now) / 1000) };
+        changed = true;
+        return false;
+      });
+      if (now >= this.roundEndsAt) this.resolve();
+      else if (changed) this.afterVote();
+    } else if (this.phase === "REVEAL" && this.autoAdvance && this.nextAt && now >= this.nextAt) {
+      this.next();
+    }
   };
   LocalRoom.prototype.afterVote = function () {
     var self = this;
     var all = this.players.every(function (p) { return !!self.votes[p.playerId]; });
-    if (all) {
-      var endsAt = Math.min(this.roundEndsAt, Date.now() + 3000);
-      if (endsAt < this.roundEndsAt) {
-        this.roundEndsAt = endsAt;
-        clearTimeout(this.timer);
-        this.timer = setTimeout(function () { self.resolve(); }, endsAt - Date.now());
-      }
-    }
-    this.emit();
+    if (all) this.resolve();
+    else this.emit();
   };
   LocalRoom.prototype.vote = function (optionIndex) {
-    if (this.phase !== "DECISION" || this.votes[this.you]) return;
-    var self = this;
+    if (this.phase !== "DECISION" || this.paused || this.votes[this.you]) return;
     this.votes[this.you] = { optionIndex: optionIndex, timeLeftSec: Math.max(0, (this.roundEndsAt - Date.now()) / 1000) };
     this.afterVote();
   };
+  LocalRoom.prototype.setPaused = function (on) {
+    if ((this.phase !== "DECISION" && this.phase !== "REVEAL") || this.paused === on) return;
+    var now = Date.now();
+    if (on) { this.paused = true; this.pausedAt = now; }
+    else {
+      var shift = now - this.pausedAt;
+      this.paused = false; this.pausedAt = 0;
+      if (this.phase === "DECISION") {
+        this.roundStartedAt += shift; this.roundEndsAt += shift;
+        this.botDue.forEach(function (b) { b.at += shift; });
+      } else if (this.autoAdvance) this.nextAt = this.nextAt ? this.nextAt + shift : now + REVEAL_AUTO_MS;
+    }
+    this.emit();
+  };
+  LocalRoom.prototype.setAuto = function (on) {
+    this.autoAdvance = !!on;
+    if (this.phase === "REVEAL") this.nextAt = on ? Date.now() + REVEAL_AUTO_MS : 0;
+    this.emit();
+  };
   LocalRoom.prototype.resolve = function () {
     if (this.phase !== "DECISION") return;
-    clearTimeout(this.timer);
-    (this.botTimers || []).forEach(clearTimeout);
     var self = this;
     var r = this.deck.rounds[this.roundIndex];
-    // Si el tiempo se acaba sin que votes, los bots igual juegan
-    this.players.forEach(function (p) {
-      if (p.playerId !== self.you && !self.votes[p.playerId]) {
-        var pick = E.pickBotOption(p, r);
-        self.votes[p.playerId] = { optionIndex: pick.optionIndex, timeLeftSec: pick.timeLeftSec };
-      }
+    // Si se corta antes de que un bot vote, igual juega con su elección
+    this.botDue.forEach(function (b) {
+      if (!self.votes[b.id]) self.votes[b.id] = { optionIndex: b.optionIndex, timeLeftSec: 0 };
     });
+    this.botDue = [];
+    // Si no elegiste a tiempo, se elige un camino al azar por ti (sin bono de velocidad)
+    if (!this.votes[this.you]) this.votes[this.you] = { optionIndex: Math.floor(Math.random() * r.options.length), timeLeftSec: 0, auto: true };
     this.players.forEach(function (p) {
       var v = self.votes[p.playerId];
-      if (!v) { p.lastDelta = 0; p.lastChoice = null; p.lastSpeedPts = 0; p.lastCrises = []; p.rankMove = 0; return; }
+      if (!v) { p.lastDelta = 0; p.lastChoice = null; p.lastSpeedPts = 0; p.lastCrises = []; p.rankMove = 0; p.lastAuto = false; return; }
       var res = E.applyChoice(p, r.options[v.optionIndex], v.timeLeftSec, r.timeLimit || 25);
       p.lastChoice = v.optionIndex;
-      p.history[self.roundIndex] = v.optionIndex;
+      p.history[self.roundIndex] = { o: v.optionIndex, auto: !!v.auto };
+      p.lastAuto = !!v.auto;
       p.lastSpeedPts = res.speedPts;
       p.lastCrises = res.newCrises.map(function (c) { return c.title; });
     });
     E.rankParticipants(this.players);
     this.phase = "REVEAL";
     this.roundEndsAt = 0;
+    this.paused = false;
+    this.nextAt = this.autoAdvance ? Date.now() + REVEAL_AUTO_MS : 0;
     this.emit();
   };
   LocalRoom.prototype.next = function () {
     if (this.phase !== "REVEAL") return;
-    if (this.roundIndex + 1 >= this.deck.rounds.length) { this.phase = "FINISHED"; this.emit(); }
+    if (this.roundIndex + 1 >= this.deck.rounds.length) { this.phase = "FINISHED"; this.nextAt = 0; this.paused = false; this.emit(); }
     else this.startRound(this.roundIndex + 1);
   };
   LocalRoom.prototype.reset = function () {
-    clearTimeout(this.timer);
     this.phase = "LOBBY";
     this.roundIndex = 0;
     this.votes = {};
+    this.botDue = [];
+    this.paused = false;
+    this.nextAt = 0;
     this.emit();
   };
+  LocalRoom.prototype.destroy = function () { clearInterval(this.loop); };
   LocalRoom.prototype.emit = function () {
     var self = this;
     var r = this.deck.rounds[this.roundIndex];
@@ -245,7 +288,7 @@
     if (reveal) {
       var counts = r.options.map(function () { return 0; });
       var total = 0;
-      Object.keys(this.votes).forEach(function (k) { counts[self.votes[k].optionIndex]++; total++; });
+      Object.keys(this.votes).forEach(function (k) { if (self.votes[k].auto) return; counts[self.votes[k].optionIndex]++; total++; });
       distribution = counts.map(function (c) { return { count: c, pct: total ? Math.round(c / total * 100) : 0 }; });
     }
     var ranking = ranked.map(function (p) {
@@ -255,11 +298,12 @@
         resources: Object.assign({}, p.resources), score: p.score, lastDelta: p.lastDelta,
         rank: p.rank, rankMove: p.rankMove, voted: !!self.votes[p.playerId],
         lastChoice: reveal ? p.lastChoice : null, lastSpeedPts: reveal ? p.lastSpeedPts : 0,
-        lastCrises: reveal ? p.lastCrises : [], diagnosis: { grade: g.code, title: g.label, note: "" },
+        lastCrises: reveal ? p.lastCrises : [], lastAuto: reveal ? !!p.lastAuto : false, diagnosis: { grade: g.code, title: g.label, note: "" },
         history: self.phase === "FINISHED" ? self.deck.rounds.map(function (rd, i) {
-          var o = p.history[i];
+          var pk = p.history[i];
+          var o = pk ? pk.o : null;
           var opt = o == null ? null : rd.options[o];
-          return { round: i, tag: rd.tag, option: o == null ? null : o, label: opt ? opt.label : null, archetype: opt ? opt.archetype : null };
+          return { round: i, tag: rd.tag, option: o, auto: pk ? pk.auto : false, label: opt ? opt.label : null, archetype: opt ? opt.archetype : null };
         }) : undefined
       };
     });
@@ -277,6 +321,7 @@
       type: "STATE_SYNC", local: true, serverNow: Date.now(), phase: this.phase,
       roundIndex: this.roundIndex, totalRounds: this.deck.rounds.length,
       roundStartedAt: this.roundStartedAt, roundEndsAt: this.roundEndsAt,
+      paused: this.paused, pausedAt: this.pausedAt, autoAdvance: this.autoAdvance, nextAt: this.nextAt, revealMs: REVEAL_AUTO_MS,
       resources: this.deck.resources, round: publicRound, distribution: distribution,
       connectedCount: ranking.length,
       connectedPlayers: ranking.map(function (p) { return { playerId: p.playerId, avatar: p.avatar, isHost: false, isPlaying: true, voted: p.voted }; }),
@@ -344,7 +389,8 @@
       return '<li class="hist-row">' +
         '<span class="hist-n">' + (h.round + 1) + "</span>" +
         (st ? '<span class="glyph sm ' + st.cls + '">' + st.glyph + "</span>" : '<span class="glyph sm none">··</span>') +
-        '<span class="hist-txt"><b>' + esc(h.archetype || "Sin decisión") + "</b> " + esc(h.label || "Se acabó el tiempo") + "</span></li>";
+        '<span class="hist-txt"><b>' + esc(h.archetype || "Sin decisión") + "</b> " + esc(h.label || "Se acabó el tiempo") + "</span>" +
+        (h.auto ? '<span class="hist-auto" title="No eligió a tiempo: se eligió al azar">azar</span>' : "") + "</li>";
     }).join("");
     return '<div class="detail-head">' + avatarHtml(p.avatar, "xl") +
       '<div class="detail-id"><div class="detail-name">' + esc(p.avatar && p.avatar.name) + (isMe ? " <small>tú</small>" : "") + "</div>" +
@@ -353,6 +399,33 @@
       '<span class="grade ' + gradeCls(dg.grade) + '">' + esc(dg.grade) + " · " + esc(dg.title) + "</span></div></div>" +
       '<div class="final-bars">' + bars + "</div>" +
       (hist ? '<ol class="hist">' + hist + "</ol>" : "");
+  }
+  // Reloj activo de la sala: tiempo para decidir o cuenta a la siguiente ronda. Congelado si está en pausa.
+  function clockInfo(s, now) {
+    if (!s) return null;
+    var at = s.paused && s.pausedAt ? s.pausedAt : now;
+    if (s.phase === "DECISION" && s.roundEndsAt) {
+      var limit = ((s.round && s.round.timeLimit) || 25) * 1000;
+      return { kind: "decision", left: Math.max(0, s.roundEndsAt - at), total: limit, paused: !!s.paused };
+    }
+    if (s.phase === "REVEAL") {
+      if (s.nextAt) return { kind: "next", left: Math.max(0, s.nextAt - at), total: s.revealMs || 6000, paused: !!s.paused, last: s.roundIndex + 1 >= s.totalRounds };
+      return { kind: "manual", left: 0, total: 1, paused: !!s.paused, last: s.roundIndex + 1 >= s.totalRounds };
+    }
+    return null;
+  }
+  // Tarjetas de la revelación: enfoque, explicación, efecto por barra y % de la sala
+  function revealHtml(o, resources, d) {
+    var fx = (resources || []).map(function (r) {
+      var v = Number((o.effects || {})[r.id]) || 0;
+      var meta = E.RESOURCE_META[r.id] || { short: r.id.slice(0, 3).toUpperCase() };
+      var cls = v > 0 ? "pos" : v < 0 ? "neg" : "neu";
+      return '<span class="fx ' + cls + '"><small>' + meta.short + "</small><b>" + (v > 0 ? "+" : "") + v + '</b><i style="--w:' + Math.min(100, Math.abs(v) * 4) + '%"></i></span>';
+    }).join("");
+    return '<span class="rv-head"><span class="opt-arch">' + esc(o.archetype || "") + '</span><span class="rv-pct">' + d.pct + "<small>%</small></span></span>" +
+      '<span class="rv-fb">' + esc(o.feedback || "") + "</span>" +
+      '<span class="fx-row">' + fx + "</span>" +
+      '<span class="dist"><span class="dist-track"><i style="width:' + d.pct + '%"></i></span><span class="dist-n">' + d.count + (d.count === 1 ? " persona" : " personas") + "</span></span>";
   }
   function toast(msg) {
     var t = document.createElement("div");
@@ -378,6 +451,7 @@
     OPTION_STYLES: OPTION_STYLES,
     esc: esc, barColor: barColor, gradeCls: gradeCls, avatarHtml: avatarHtml,
     deltaChips: deltaChips, miniBars: miniBars, rankMove: rankMove, rankingRows: rankingRows,
-    toast: toast, loadDeck: loadDeck, playerDetail: playerDetail
+    toast: toast, loadDeck: loadDeck, playerDetail: playerDetail,
+    clockInfo: clockInfo, revealHtml: revealHtml
   };
 })(window);

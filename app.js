@@ -87,6 +87,26 @@
   }
   $("btnJoin").onclick = submitJoin;
   $("inName").addEventListener("keydown", function (e) { if (e.key === "Enter") submitJoin(); });
+  // Salir de la sala y volver al inicio (antes el F5 o el logo te reincorporaban sin opción)
+  function leave() {
+    if (!joined && !editing) return;
+    joined = false; editing = false;
+    renderedKey = ""; lastRevealKey = ""; selectedId = null;
+    try { sessionStorage.removeItem("qa_arena_joined"); } catch (e) {}
+    toggleDrawer(false);
+    $("caseModal").classList.add("hidden");
+    clearInterval(timerId);
+    if (mode === "server") sock.reconnect({ type: "WATCH" });
+    else { if (room) room.destroy(); room = null; state = null; }
+    render();
+    $("inName").focus();
+  }
+  $("btnLeave").onclick = leave;
+  document.querySelector(".brand").addEventListener("click", function (e) {
+    if (!joined) return;
+    e.preventDefault();
+    leave();
+  });
   $("btnEdit").onclick = function () { editing = true; showScreen("scJoin"); $("btnJoin").textContent = "Guardar cambios"; renderBuilder(); };
 
   // ---------- Conexión ----------
@@ -145,6 +165,7 @@
   function render() {
     var s = state;
     $("rankCount").textContent = s ? s.ranking.length : 0;
+    $("btnLeave").classList.toggle("hidden", !joined);
     renderDrawer();
     if (!joined || editing) {
       showScreen("scJoin");
@@ -252,11 +273,11 @@
       if (hasCode) $("qCode").innerHTML = highlight(r.code);
       $("options").innerHTML = r.options.map(function (o, i) {
         var st = C.OPTION_STYLES[i];
-        return '<button type="button" class="opt ' + st.cls + '" data-i="' + i + '">' +
-          '<div class="opt-top"><span class="glyph" aria-hidden="true">' + st.glyph + '</span><span class="opt-title">' + esc(o.label) + '</span><span class="opt-key" aria-hidden="true">' + (i + 1) + "</span></div>" +
-          '<div class="opt-tools">' + (o.tools || []).map(function (t) { return '<span class="tool">' + esc(t) + "</span>"; }).join("") + "</div>" +
-          '<p class="opt-text">' + esc(o.text) + "</p>" +
-          '<div class="opt-reveal"></div></button>';
+        return '<button type="button" class="opt ' + st.cls + '" data-i="' + i + '" data-g="' + st.glyph + '">' +
+          '<span class="opt-top"><span class="glyph" aria-hidden="true">' + st.glyph + '</span><span class="opt-title">' + esc(o.label) + '</span><span class="opt-key" aria-hidden="true">' + (i + 1) + "</span></span>" +
+          '<span class="opt-text">' + esc(o.text) + "</span>" +
+          '<span class="opt-tools">' + (o.tools || []).map(function (t) { return '<span class="tool">' + esc(t) + "</span>"; }).join("") + "</span>" +
+          '<span class="opt-reveal"></span></button>';
       }).join("");
     }
 
@@ -264,20 +285,22 @@
     var buttons = opts.querySelectorAll(".opt");
     opts.classList.toggle("reveal", reveal);
     opts.classList.toggle("locked", !reveal && votedIdx != null);
+    $("pauseVeil").classList.toggle("hidden", !s.paused);
+    $("pauseMsg").textContent = mode === "local" ? "Pausaste la práctica" : "El presentador pausó el reloj";
     Array.prototype.forEach.call(buttons, function (b, i) {
-      b.disabled = reveal || votedIdx != null;
+      b.disabled = reveal || votedIdx != null || !!s.paused;
       var picked = reveal ? (mine && mine.lastChoice === i) : votedIdx === i;
       b.classList.toggle("picked", picked);
       var tag = b.querySelector(".you-tag");
-      if (picked && !tag) b.insertAdjacentHTML("beforeend", '<span class="you-tag">Tu decisión</span>');
+      var tagTxt = reveal && mine && mine.lastAuto ? "Al azar" : "Tu decisión";
+      if (picked && !tag) b.insertAdjacentHTML("beforeend", '<span class="you-tag">' + tagTxt + "</span>");
+      else if (picked && tag.textContent !== tagTxt) tag.textContent = tagTxt;
       if (!picked && tag) tag.remove();
       if (reveal) {
         var o = r.options[i];
         var d = (s.distribution && s.distribution[i]) || { pct: 0, count: 0 };
-        b.querySelector(".opt-reveal").innerHTML =
-          '<span class="opt-arch">' + esc(o.archetype || "") + "</span>" +
-          '<div class="chips">' + C.deltaChips(s.resources, o.effects) + "</div>" +
-          '<div class="dist"><span class="dist-track"><i style="width:' + d.pct + '%"></i></span>' + d.pct + "%</div>";
+        var rv = b.querySelector(".opt-reveal"), rk = d.count + ":" + d.pct;
+        if (rv.getAttribute("data-k") !== rk) { rv.setAttribute("data-k", rk); rv.innerHTML = C.revealHtml(o, s.resources, d); }
         b.setAttribute("aria-label", o.label + ". " + d.pct + "% de la sala");
         var maxPct = Math.max.apply(null, (s.distribution || [{ pct: 0 }]).map(function (x) { return x.pct; }));
         b.classList.toggle("top-pick", d.pct > 0 && d.pct === maxPct);
@@ -297,29 +320,43 @@
     var el = $("strip");
     var players = s.ranking;
     var votedCount = players.filter(function (p) { return p.voted; }).length;
+    if (s.phase === "DECISION" && s.paused && votedIdx == null) {
+      el.innerHTML = '<div class="grow"><div class="strip-title">Reloj en pausa</div><div class="strip-sub">' +
+        (mode === "local" ? "Continúa cuando quieras: el tiempo que queda no se pierde." : "Puedes leer el caso con calma. Las respuestas se abren cuando el presentador continúe.") + "</div></div>" +
+        (mode === "local" ? '<button class="btn primary" id="btnPause" type="button">Continuar</button>' : "") +
+        '<div class="strip-clock paused" aria-live="off"><b id="stripSec">–</b><span>s</span></div>';
+      bindLocalControls();
+      return;
+    }
     if (s.phase === "DECISION") {
       var voters = players.filter(function (p) { return p.voted; }).slice(0, 8).map(function (p) { return Av.html(p.avatar, "", false); }).join("");
       var allIn = votedCount === players.length;
       if (votedIdx != null) {
-        el.innerHTML = '<div class="grow"><div class="strip-title">' + (allIn ? "Todos decidieron" : "Decisión enviada") + '</div><div class="strip-sub">' +
-          (allIn ? "Revelando los efectos de cada camino…" : "Faltan " + (players.length - votedCount) + " por decidir. Los efectos se revelan cuando termine el tiempo.") + "</div></div>" +
+        el.innerHTML = '<div class="grow"><div class="strip-title">' + (allIn ? "Todos decidieron" : s.paused ? "Decisión enviada · reloj en pausa" : "Decisión enviada") + '</div><div class="strip-sub">' +
+          (allIn ? "Revelando los efectos de cada camino…" : "Faltan " + (players.length - votedCount) + " por decidir. Si todos responden antes, se revela de inmediato.") + "</div></div>" +
           '<div class="voters">' + voters + "<small>" + votedCount + "/" + players.length + "</small></div>" +
-          '<div class="strip-clock" aria-live="off"><b id="stripSec">–</b><span>s</span></div>';
+          '<div class="strip-clock" aria-live="off"><b id="stripSec">–</b><span>s</span></div>' + localPause(s);
       } else {
         el.innerHTML = '<div class="grow"><div class="strip-title">Elige un camino</div><div class="strip-sub">No hay respuestas malas: cada opción cambia distinto tus barras. Responder rápido suma bonus. Teclas <kbd>1</kbd>–<kbd>4</kbd></div></div>' +
-          '<div class="voters">' + voters + "<small>" + votedCount + "/" + players.length + " decidieron</small></div>";
+          '<div class="voters">' + voters + "<small>" + votedCount + "/" + players.length + " decidieron</small></div>" + localPause(s);
       }
+      bindLocalControls();
       return;
     }
-    // REVEAL
+    // REVEAL: cuenta automática a la siguiente ronda (o espera al presentador si la desactivó)
     var last = s.roundIndex + 1 >= s.totalRounds;
-    var action = mode === "local"
-      ? '<button class="btn primary" id="btnNext" type="button">' + (last ? "Ver resultados" : "Siguiente ronda") + "</button>"
-      : '<span class="strip-sub">' + (last ? "El presentador mostrará el podio" : "El presentador abrirá la siguiente ronda") + "</span>";
+    var nextWhat = last ? "Podio" : "Ronda " + (s.roundIndex + 2);
+    var clock = s.nextAt
+      ? '<div class="next-clock' + (s.paused ? " paused" : "") + '" aria-live="off"><span>' + (s.paused ? "En pausa · " : "") + nextWhat + ' en</span><b id="stripSec">–</b><span>s</span></div>'
+      : '<span class="strip-sub">' + (s.paused ? "En pausa" : last ? "El presentador mostrará el podio" : "El presentador abrirá la siguiente ronda") + "</span>";
+    var action = clock + (mode === "local"
+      ? '<button class="btn sm" id="btnPause" type="button">' + (s.paused ? "Continuar" : "Pausar") + "</button>" +
+        '<button class="btn primary" id="btnNext" type="button">' + (last ? "Ver podio" : "Siguiente") + "</button>"
+      : "");
     if (mine && mine.lastChoice != null) {
       var o = r.options[mine.lastChoice];
       var d = mine.lastDelta || 0;
-      el.innerHTML = '<div class="grow"><div class="strip-title">' + esc(o.archetype || o.label) +
+      el.innerHTML = '<div class="grow"><div class="strip-title">' + (mine.lastAuto ? '<span class="auto-tag">Se acabó el tiempo · elegido al azar</span> ' : "") + esc(o.archetype || o.label) +
         (mine.lastCrises && mine.lastCrises.length ? ' <span class="crisis">· Incidente: ' + esc(mine.lastCrises.join(", ")) + "</span>" : "") +
         '</div><div class="strip-sub">' + esc(o.feedback || "") + "</div></div>" +
         '<span class="pts ' + (d >= 0 ? "pos" : "neg") + '">' + (d >= 0 ? "+" : "") + d + "</span>" +
@@ -327,8 +364,16 @@
     } else {
       el.innerHTML = '<div class="grow"><div class="strip-title">Se acabó el tiempo</div><div class="strip-sub">No elegiste en esta ronda, así que tus barras no cambiaron.</div></div>' + action;
     }
+    bindLocalControls();
+  }
+  function localPause(s) {
+    return mode === "local" ? '<button class="btn sm" id="btnPause" type="button">' + (s.paused ? "Continuar" : "Pausar") + "</button>" : "";
+  }
+  function bindLocalControls() {
     var nb = $("btnNext");
     if (nb) nb.onclick = function () { room.next(); };
+    var pb = $("btnPause");
+    if (pb) pb.onclick = function () { room.setPaused(!state.paused); };
   }
 
   $("options").addEventListener("click", function (e) {
@@ -336,7 +381,7 @@
     if (b && !b.disabled) vote(+b.getAttribute("data-i"));
   });
   function vote(i) {
-    if (!state || state.phase !== "DECISION") return;
+    if (!state || state.phase !== "DECISION" || state.paused) return;
     var key = roundKey(state);
     if (myVote && myVote.key === key) return;
     saveVote({ key: key, idx: i });
@@ -347,31 +392,28 @@
 
   function tickTimer() {
     clearInterval(timerId);
-    var t = $("timer");
-    if (!state || state.phase !== "DECISION" || !state.roundEndsAt) {
-      t.classList.add("off"); t.classList.remove("urgent");
-      $("timerSec").textContent = "–";
-      t.style.setProperty("--p", 0);
-      $("countdown").style.setProperty("--p", 0);
-      return;
-    }
-    t.classList.remove("off");
-    var limit = (state.round && state.round.timeLimit) || 25;
     function step() {
       var now = mode === "server" ? sock.now() : Date.now();
-      var left = Math.max(0, (state.roundEndsAt - now) / 1000);
-      var sec = Math.ceil(left);
-      $("timerSec").textContent = sec;
-      t.style.setProperty("--p", Math.min(1, left / limit));
-      t.classList.toggle("urgent", left <= 6);
-      $("countdown").style.setProperty("--p", Math.min(1, left / limit));
-      $("countdown").classList.toggle("urgent", left <= 6);
-      var ss = $("stripSec");
-      if (ss) ss.textContent = sec;
-      if (left <= 0) clearInterval(timerId);
+      var ci = C.clockInfo(state, now);
+      paintClock(ci);
+      if (!ci || ci.paused || ci.left <= 0) clearInterval(timerId);
     }
     step();
     timerId = setInterval(step, 200);
+  }
+  // Anillo + barra superior + segundos de la franja: tiempo para decidir o cuenta a la siguiente ronda
+  function paintClock(ci) {
+    var t = $("timer"), cd = $("countdown"), ss = $("stripSec");
+    var p = ci && ci.total ? Math.min(1, ci.left / ci.total) : 0;
+    var sec = ci ? Math.ceil(ci.left / 1000) : 0;
+    var kind = ci ? ci.kind : "off";
+    t.className = "timer k-" + kind + (ci && ci.paused ? " paused" : "") + (kind === "decision" && ci.left <= 6000 && !ci.paused ? " urgent" : "");
+    $("timerSec").textContent = !ci || kind === "manual" ? "–" : ci.paused ? "II" : sec;
+    $("timerLbl").textContent = !ci ? "" : ci.paused ? "pausa" : kind === "next" ? (ci.last ? "podio" : "sigue") : kind === "manual" ? "espera" : "seg";
+    t.style.setProperty("--p", kind === "manual" ? 0 : p);
+    cd.style.setProperty("--p", kind === "manual" ? 0 : p);
+    cd.className = "countdown k-" + kind + (t.classList.contains("urgent") ? " urgent" : "");
+    if (ss) ss.textContent = sec;
   }
 
   // ---------- Caso completo ----------
@@ -396,12 +438,16 @@
       ? C.playerDetail(sel, r.length, s.resources, sel.playerId === myId) +
         (mine && sel.playerId !== myId ? '<button type="button" class="btn sm" data-pid="' + esc(myId) + '">Volver a mi resultado</button>' : "")
       : "<h2>Partida terminada</h2><p class='final-diag'>Espera la próxima partida.</p>";
-    $("podium").innerHTML = r.slice(0, 3).map(function (p, i) {
+    // El podio se construye una vez (para que la animación de subida no se repita al seleccionar)
+    var podKey = r.slice(0, 3).map(function (p) { return p.playerId + p.score; }).join("|");
+    if ($("podium").getAttribute("data-key") === podKey) {
+      Array.prototype.forEach.call($("podium").children, function (el) { el.classList.toggle("sel", el.getAttribute("data-pid") === selectedId); });
+    } else $("podium").setAttribute("data-key", podKey), $("podium").innerHTML = r.slice(0, 3).map(function (p, i) {
       return '<button type="button" class="pod p' + (i + 1) + (p.playerId === selectedId ? " sel" : "") + '" data-pid="' + esc(p.playerId) + '" aria-label="Ver resultado de ' + esc(p.avatar.name) + '">' +
         Av.html(p.avatar, "xl") + '<span class="pod-name">' + esc(p.avatar.name) + "</span>" +
         '<span class="pod-block"><b>' + (i + 1) + "</b><span>" + p.score + " pts</span></span></button>";
     }).join("");
-    $("awards").innerHTML = (s.awards || []).map(function (a) {
+    if (!$("awards").children.length || $("podium").getAttribute("data-key") !== $("awards").getAttribute("data-key")) $("awards").setAttribute("data-key", podKey), $("awards").innerHTML = (s.awards || []).map(function (a) {
       return '<div class="award"><div class="award-title">' + a.icon + " " + esc(a.title) + '</div><div class="award-win">' + esc(a.winnerName) + '</div><div class="award-val">' + esc(a.value) + "</div></div>";
     }).join("");
     $("finalList").innerHTML = C.rankingRows(r.slice(3), s.resources, myId, 0, selectedId, true);
@@ -455,7 +501,8 @@
     if (e.key === "r" || e.key === "R") { toggleDrawer(); return; }
     if (!state || !joined) return;
     if (state.phase === "DECISION" && /^[1-4]$/.test(e.key)) vote(+e.key - 1);
-    else if (state.phase === "REVEAL" && mode === "local" && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); room.next(); }
+    else if (state.phase === "REVEAL" && mode === "local" && e.key === "Enter") { e.preventDefault(); room.next(); }
+    if (mode === "local" && room && (e.key === "p" || e.key === "P" || e.key === " ") && (state.phase === "DECISION" || state.phase === "REVEAL")) { e.preventDefault(); room.setPaused(!state.paused); }
   });
 
   C.loadDeck().then(function (d) { deck = d; boot(); }).catch(function (err) { C.toast(err.message); });
