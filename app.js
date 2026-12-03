@@ -464,6 +464,8 @@
     }
     host.setAttribute("data-key", key);
     host.innerHTML = C.podiumHtml(r, big ? null : selectedId, myId);
+    if (!big) host.insertAdjacentHTML("beforeend", '<button type="button" class="pod-expand" title="Ver podio en pantalla completa (F)" aria-label="Ver podio en pantalla completa">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>');
     if (big) $("podiumBigRest").innerHTML = r.slice(3, 8).map(function (p) {
       return '<li><span class="num">' + p.rank + "</span>" + Av.html(p.avatar, "sm", false) + "<b>" + esc(p.avatar.name) + '</b><span class="num">' + p.score + "</span></li>";
     }).join("");
@@ -489,6 +491,7 @@
     else if (fsEntered) { fsEntered = false; $("podiumFS").classList.add("hidden"); }
   });
   $("scFinal").addEventListener("click", function (e) {
+    if (e.target.closest(".pod-expand")) { openPodiumFS(); return; }
     var b = e.target.closest("[data-pid]");
     if (!b || !state) return;
     selectedId = b.getAttribute("data-pid");
