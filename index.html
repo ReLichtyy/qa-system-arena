@@ -2,234 +2,135 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>QA System Arena — Simulador en Tiempo Real (ISW-622)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12132B">
+<title>QA System Arena · ISW-622</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-<div class="app-shell">
+<div class="app">
 
-  <!-- TOPBAR -->
   <header class="topbar">
-    <div class="brand">
-      <div class="brand-mark">QA</div>
-      <div>
-        <div class="brand-title">QA System Arena</div>
-        <div class="brand-sub" id="roomLabel">Sala: main · ISW-622 UTN</div>
-      </div>
-    </div>
+    <a class="brand" href="./" aria-label="QA System Arena, inicio">
+      <span class="brand-mark">QA</span>
+      <span class="brand-text"><span class="brand-name">System Arena</span><br><span class="brand-room" id="roomLabel">Sala main</span></span>
+    </a>
+    <div class="hud hidden" id="hud"></div>
     <div class="top-right">
-      <span class="conn-badge" id="connBadge"><span class="conn-dot"></span><span id="connText">Conectando…</span></span>
-      <button type="button" class="btn" id="btnHostModal">Acceso Host</button>
-      <button type="button" class="btn" id="btnSoloBots">Probar con 5 bots</button>
+      <span class="score-pill hidden" id="scorePill">0 pts</span>
+      <span class="conn" id="conn"><span id="connText">Conectando</span></span>
+      <button class="btn sm" id="btnRanking" aria-controls="drawer" aria-expanded="false">Ranking <span class="count" id="rankCount">0</span></button>
     </div>
   </header>
 
-  <!-- CONTROLES DEL HOST (solo visibles si eres Host) -->
-  <section class="host-strip hidden" id="hostStrip">
-    <div class="host-strip-left">
-      <span>🛡️ Modo Host activo</span>
-      <label class="switch-label">
-        <input type="checkbox" id="chkHostPlays"> También quiero jugar
-      </label>
-      <span id="hostProgressNote" style="color:var(--ink)"></span>
-    </div>
-    <div class="host-strip-right">
-      <button type="button" class="btn emerald hidden" id="btnHostStart">▶ Iniciar partida</button>
-      <button type="button" class="btn primary hidden" id="btnHostReveal">Cerrar ronda y revelar</button>
-      <button type="button" class="btn primary hidden" id="btnHostNext">Siguiente ronda →</button>
-      <button type="button" class="btn" id="btnHostReset">Reiniciar sala</button>
-      <button type="button" class="btn" id="btnCopyHostLink">Copiar link Host</button>
-    </div>
-  </section>
-
-  <!-- 2. BARRA SUPERIOR DE RECURSOS (ResourceHUD) -->
-  <section class="resource-hud hidden" id="resourceHud">
-    <div class="hud-row">
-      <div class="res-pill" id="hud-calidad"><div class="res-top"><span>🎯 Calidad</span><span class="res-val" id="val-calidad">55</span></div><div class="res-track"><div class="res-fill" id="fill-calidad"></div></div></div>
-      <div class="res-pill" id="hud-velocidad"><div class="res-top"><span>⚡ Velocidad</span><span class="res-val" id="val-velocidad">55</span></div><div class="res-track"><div class="res-fill" id="fill-velocidad"></div></div></div>
-      <div class="res-pill" id="hud-recursos"><div class="res-top"><span>💰 Recursos</span><span class="res-val" id="val-recursos">55</span></div><div class="res-track"><div class="res-fill" id="fill-recursos"></div></div></div>
-      <div class="res-pill" id="hud-reputacion"><div class="res-top"><span>🛡️ Reputación</span><span class="res-val" id="val-reputacion">55</span></div><div class="res-track"><div class="res-fill" id="fill-reputacion"></div></div></div>
-      <div class="hud-meta">
-        <div class="meta-box"><b id="hudScore">1300</b><span>System Score</span></div>
-        <div class="meta-box" style="background:var(--surface-2);border-color:var(--border);color:var(--ink)"><b id="hudRound">1 / 7</b><span>Ronda</span></div>
-        <div class="meta-box timer" id="hudTimerBox"><b id="hudTimer">25 s</b><span>Restante</span></div>
+  <!-- 1. Crear personaje -->
+  <main class="screen join" id="scJoin">
+    <section class="join-intro">
+      <h1>Arma tu sistema QA, una decisión a la vez</h1>
+      <p>Cada ronda trae un caso real del proyecto y cuatro caminos posibles. Ninguno es incorrecto: cada uno mueve distinto tus cuatro barras. Gana quien mantenga el sistema más sano.</p>
+      <div class="pillars">
+        <div class="pillar"><b>Calidad</b>Bugs detectados antes de producción</div>
+        <div class="pillar"><b>Velocidad</b>Qué tan rápido entregas</div>
+        <div class="pillar"><b>Recursos</b>Tokens, licencias y horas</div>
+        <div class="pillar"><b>Reputación</b>Confianza de usuarios y auditoría</div>
       </div>
-    </div>
-    <div class="timer-strip"><i id="hudTimerBar"></i></div>
-  </section>
-
-  <!-- 1. ONBOARDING / LOBBY (AvatarBuilder + Sala de espera en vivo) -->
-  <section class="lobby-grid" id="viewLobby">
-    <div class="panel">
-      <div class="panel-head">
-        <h2>Crea tu personaje</h2>
-        <span style="font-size:0.8rem;color:var(--muted);font-weight:700">SVG ligero · 0 imágenes</span>
-      </div>
-
-      <div class="avatar-stage">
-        <div class="avatar-preview-box" id="avatarPreview"></div>
-        <div class="avatar-fields">
-          <label for="inNick" style="font-size:0.78rem;font-weight:700;color:var(--muted)">Nickname para el ranking</label>
-          <input class="field" id="inNick" maxlength="22" placeholder="Ej. Sofía M." autocomplete="off">
+    </section>
+    <section class="panel builder" aria-labelledby="builderTitle">
+      <div class="builder-head">
+        <div class="stage" id="stage"></div>
+        <div class="name-col">
+          <label for="inName" id="builderTitle">Tu nombre en el ranking</label>
+          <input class="field" id="inName" maxlength="22" placeholder="Ej. Sofía M." autocomplete="nickname">
+          <button class="btn sm ghost" id="btnRandom" type="button">Personaje al azar</button>
         </div>
       </div>
+      <div class="pick-row"><span>Cuerpo</span><div class="picks" id="pkBody" role="group" aria-label="Cuerpo"></div></div>
+      <div class="pick-row"><span>Color</span><div class="picks" id="pkColor" role="group" aria-label="Color"></div></div>
+      <div class="pick-row"><span>Ojos</span><div class="picks" id="pkEyes" role="group" aria-label="Ojos"></div></div>
+      <div class="pick-row"><span>Extra</span><div class="picks" id="pkHat" role="group" aria-label="Sombrero o accesorio"></div></div>
+      <div class="pick-row"><span>Rol</span><div class="picks" id="pkBadge" role="group" aria-label="Rol"></div></div>
+      <div class="join-actions">
+        <button class="btn primary big" id="btnJoin" type="button">Entrar a la sala</button>
+        <span class="join-note" id="joinNote"></span>
+      </div>
+    </section>
+  </main>
 
-      <div class="builder-group">
-        <div class="builder-label">1. Color de acento</div>
-        <div class="swatch-row" id="pickColors"></div>
-      </div>
-      <div class="builder-group">
-        <div class="builder-label">2. Estilo de cabeza / casco</div>
-        <div class="chip-row" id="pickHeads"></div>
-      </div>
-      <div class="builder-group">
-        <div class="builder-label">3. Accesorio</div>
-        <div class="chip-row" id="pickAccessories"></div>
-      </div>
-      <div class="builder-group">
-        <div class="builder-label">4. Insignia de rol técnico</div>
-        <div class="chip-row" id="pickBadges"></div>
-      </div>
-
-      <div class="lobby-actions">
-        <button type="button" class="btn primary lg" id="btnJoinRoom">Entrar a la sala en vivo</button>
-        <button type="button" class="btn lg hidden" id="btnSaveAvatar">Actualizar personaje</button>
-      </div>
-      <p style="margin:10px 0 0;font-size:0.8rem;color:var(--muted)">
-        Si recargas con <kbd>F5</kbd>, recuperas automáticamente tu avatar, tus 4 barras y tu puntaje.
-      </p>
+  <!-- 2. Lobby -->
+  <main class="screen lobby hidden" id="scLobby">
+    <div class="lobby-head">
+      <h2 id="lobbyTitle">Ya estás dentro</h2>
+      <p id="lobbySub">La partida empieza cuando el presentador la inicie.</p>
     </div>
-
-    <div class="panel">
-      <div class="panel-head">
-        <h2>Personas en la sala</h2>
-        <span class="count-pill" id="lobbyCount">0 conectadas</span>
-      </div>
-      <div id="lobbyRoster"></div>
-      <div style="margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);font-size:0.84rem;color:var(--muted)" id="lobbyHint">
-        Esperando a que el Host inicie la partida. Cuando todos entren, las 7 rondas se sincronizan en vivo en tu pantalla.
-      </div>
+    <div class="crowd" id="crowd" aria-live="polite"></div>
+    <div class="lobby-foot">
+      <span id="lobbyCount"></span>
+      <button class="btn sm" id="btnEdit" type="button">Cambiar personaje</button>
+      <button class="btn primary hidden" id="btnStartLocal" type="button">Empezar práctica</button>
     </div>
-  </section>
+  </main>
 
-  <!-- 3 + 4. ARENA ACTIVA: DecisionStage (~72%) + RankingSidebar colapsable (~28%) -->
-  <section class="arena-layout hidden" id="viewArena">
-    <!-- Panel Principal Izquierdo -->
-    <main class="decision-stage" id="decisionStage">
-      <div class="stage-head">
-        <span class="stage-tag" id="stageTag">Escenario</span>
-        <span class="stage-phase-note" id="stagePhaseNote">Elige con clic o teclas 1–4</span>
+  <!-- 3. Ronda: decisión y revelación -->
+  <main class="screen round hidden" id="scRound">
+    <section class="panel question" id="question">
+      <div class="timer" id="timer" role="timer" aria-label="Tiempo restante"><b id="timerSec">25</b></div>
+      <div class="q-text">
+        <div class="q-meta"><span class="steps" id="steps"></span><span id="qNum"></span><span class="q-tag" id="qTag"></span></div>
+        <h2 id="qTitle"></h2>
+        <p class="q-prompt" id="qPrompt"></p>
+        <button class="more" id="btnMore" type="button">Leer el caso completo</button>
       </div>
-      <h2 id="stageTitle"></h2>
-      <p class="stage-prompt" id="stagePrompt"></p>
-      <pre class="code-box hidden" id="stageCode"></pre>
+      <pre class="code-block hidden" id="qCode"></pre>
+    </section>
+    <section class="options" id="options" aria-label="Opciones"></section>
+    <section class="panel strip" id="strip" aria-live="polite"></section>
+  </main>
 
-      <div class="matrix-2x2" id="matrixHost"></div>
-
-      <div class="waiting-note hidden" id="votedWaitNote">
-        <span>✓ Decisión enviada. Esperando al resto del aula o al cierre del reloj…</span>
-        <span id="votedCounter"></span>
-      </div>
-
-      <!-- Impacto revelado en REVEAL -->
-      <div class="reveal-card hidden" id="revealCard">
-        <div class="reveal-top">
-          <div class="reveal-title" id="revealTitle"></div>
-          <div class="reveal-pts" id="revealPts"></div>
-        </div>
-        <div class="crisis-note hidden" id="revealCrisis"></div>
-        <div class="tradeoff-split" id="revealSplit"></div>
-        <div style="font-size:0.89rem;color:var(--ink)" id="revealFeedback"></div>
-      </div>
-    </main>
-
-    <!-- Sidebar Derecho Colapsable -->
-    <aside class="ranking-sidebar" id="rankingSidebar">
-      <div class="sidebar-head">
-        <h3 id="sidebarTitle">Ranking en vivo</h3>
-        <button type="button" class="collapse-btn" id="btnToggleSidebar" title="Contraer o desplegar ranking">⟩</button>
-      </div>
-      <div class="collapsed-label" id="collapsedExpand">⟨ Ranking en vivo</div>
-      <div class="sidebar-body" id="sidebarList"></div>
-    </aside>
-  </section>
-
-  <!-- 5. PANTALLA DE CIERRE (SystemSummary) -->
-  <section class="summary-wrap hidden" id="viewSummary">
-    <div class="summary-top">
-      <div class="panel">
-        <div class="panel-head">
-          <h2>Podio · Mejores Sistemas QA</h2>
-          <span class="count-pill" id="summaryTotal">0 sistemas</span>
-        </div>
-        <div class="podium-grid" id="summaryPodium"></div>
-      </div>
-
-      <div class="diag-card" id="summaryDiagCard">
-        <div>
-          <div style="font-size:0.8rem;font-weight:700;color:var(--muted);margin-bottom:6px">Diagnóstico de tu sistema</div>
-          <div id="summaryYourGrade"></div>
-          <h2 style="font-size:1.45rem;margin-top:8px" id="summaryYourTitle"></h2>
-          <p style="margin:6px 0 0;font-size:0.9rem;color:var(--muted)" id="summaryYourNote"></p>
-        </div>
-        <div id="summaryYourBars"></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button type="button" class="btn primary" id="btnCopySummary">Copiar mi resultado</button>
-          <button type="button" class="btn hidden" id="btnSummaryAgainLocal">Jugar otra vez (bots)</button>
-        </div>
-      </div>
+  <!-- 4. Final -->
+  <main class="screen final hidden" id="scFinal">
+    <section class="panel final-you" id="finalYou"></section>
+    <section class="final-side">
+      <div class="podium" id="podium"></div>
+      <div class="awards" id="awards"></div>
+      <ol class="rank-list" id="finalList"></ol>
+    </section>
+    <div class="final-actions">
+      <button class="btn" id="btnFinalRanking" type="button">Ver ranking completo</button>
+      <button class="btn" id="btnCopy" type="button">Copiar mi resultado</button>
+      <button class="btn primary hidden" id="btnAgain" type="button">Jugar otra vez</button>
     </div>
-
-    <div>
-      <h3 style="font-size:1.05rem;margin-bottom:10px">Medallas automáticas por recurso</h3>
-      <div class="awards-grid" id="summaryAwards"></div>
-    </div>
-
-    <div class="panel">
-      <div class="panel-head">
-        <h2>Tabla final completa</h2>
-      </div>
-      <div style="overflow-x:auto">
-        <table class="final-table">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Jugador</th>
-              <th>Diagnóstico</th>
-              <th class="hide-sm">Recursos (CAL / VEL / REC / REP)</th>
-              <th style="text-align:right">System Score</th>
-            </tr>
-          </thead>
-          <tbody id="summaryTableBody"></tbody>
-        </table>
-      </div>
-    </div>
-  </section>
-
+  </main>
 </div>
 
-<!-- Modal Acceso Host -->
-<div class="modal-bg hidden" id="hostModalBg">
-  <div class="modal">
-    <h3>Acceso de Host (Proyector)</h3>
-    <p>Ingresa tu clave <code>ADMIN_KEY</code> para ver los controles de inicio y avance de rondas. También puedes abrir directamente con <code>#host=TU_CLAVE</code>.</p>
-    <input class="field" type="password" id="inHostKey" placeholder="Clave de Host" autocomplete="off">
-    <div id="hostErr" style="color:var(--crimson);font-size:0.82rem;font-weight:700;margin-top:6px" class="hidden"></div>
-    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
-      <button type="button" class="btn" id="btnHostCancel">Cancelar</button>
-      <button type="button" class="btn primary" id="btnHostConfirm">Activar Host</button>
-    </div>
+<!-- Ranking popout -->
+<div class="drawer-bg" id="drawerBg"></div>
+<aside class="drawer" id="drawer" aria-labelledby="drawerTitle">
+  <div class="drawer-head">
+    <h2 id="drawerTitle">Ranking</h2>
+    <a class="btn sm" id="boardLink" href="./board.html" target="_blank" rel="noopener">Abrir en pestaña</a>
+    <button class="btn sm" id="btnCloseDrawer" type="button" aria-label="Cerrar ranking">Cerrar</button>
+  </div>
+  <ol class="rank-list" id="drawerList"></ol>
+</aside>
+
+<!-- Caso completo -->
+<div class="modal-bg hidden" id="caseModal" role="dialog" aria-modal="true" aria-labelledby="caseTitle">
+  <div class="panel modal">
+    <h3 id="caseTitle"></h3>
+    <p id="casePrompt"></p>
+    <pre class="code-block hidden" id="caseCode"></pre>
+    <button class="btn" id="btnCloseCase" type="button">Volver a las opciones</button>
   </div>
 </div>
 
 <script src="./config.js"></script>
-<script src="./avatars.js"></script>
 <script src="./engine.js"></script>
+<script src="./avatars.js"></script>
 <script src="./data/scenarios-fallback.js"></script>
+<script src="./arena-client.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>

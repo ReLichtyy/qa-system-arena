@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#12132B">
+<title>Proyector · QA System Arena</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./styles.css">
+<style>
+  .join-url { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+  .join-url small { color: var(--muted); font-weight: 700; font-size: 0.8rem; white-space: nowrap; }
+  .join-url b { font-family: "JetBrains Mono", monospace; font-size: clamp(0.9rem, 2vh, 1.2rem); color: var(--o2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .host-bar { display: flex; gap: 8px; align-items: center; }
+  .b-lobby { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--gap); text-align: center; }
+  .b-lobby h1 { font-size: clamp(2rem, 7vh, 4.2rem); font-weight: 800; }
+  .b-lobby h1 span { display: block; font-family: "JetBrains Mono", monospace; color: var(--o2); font-size: 0.55em; margin-top: 10px; word-break: break-all; }
+  .b-lobby .crowd-item .bit { width: clamp(56px, 9vh, 84px); height: clamp(56px, 9vh, 84px); }
+  .b-round { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--gap); }
+  .b-round.with-side { grid-template-columns: minmax(0, 1fr) minmax(260px, 0.36fr); }
+  .b-round.with-side .question, .b-round.with-side .strip { grid-column: 1 / -1; }
+  .b-round .question h2 { font-size: clamp(1.3rem, 3.8vh, 2.3rem); }
+  .b-round .q-prompt { -webkit-line-clamp: 3; font-size: clamp(0.95rem, 2.2vh, 1.2rem); }
+  .b-round .opt-title { font-size: clamp(1.05rem, 2.8vh, 1.55rem); }
+  .b-round .opt-text { -webkit-line-clamp: 3; }
+  .side { display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 14px; }
+  .side h3 { font-size: 1.05rem; }
+  .side .rank-list { overflow: hidden; }
+  .side .rank-row { grid-template-columns: 22px 28px minmax(0, 1fr) 28px 58px; }
+  .side .rank-row .mini-bars { display: none; }
+  .vote-big { font-family: "JetBrains Mono", monospace; font-size: clamp(1.4rem, 4vh, 2.2rem); font-weight: 800; }
+  .empty { height: 100%; display: grid; place-items: center; text-align: center; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="Ir al juego">
+      <span class="brand-mark">QA</span>
+      <span class="brand-text"><span class="brand-name">System Arena</span><br><span class="brand-room" id="roomLabel">Proyector</span></span>
+    </a>
+    <div class="join-url"><small>Entra en</small><b id="joinUrl"></b></div>
+    <div class="top-right">
+      <span class="conn" id="conn"><span id="connText">Conectando</span></span>
+      <div class="host-bar hidden" id="hostBar">
+        <button class="btn primary" id="hStart" type="button">Iniciar partida</button>
+        <button class="btn primary" id="hReveal" type="button">Revelar ahora</button>
+        <button class="btn primary" id="hNext" type="button">Siguiente ronda</button>
+        <button class="btn sm" id="hReset" type="button">Reiniciar</button>
+      </div>
+      <button class="btn sm" id="btnHost" type="button">Soy el presentador</button>
+      <button class="btn sm" id="btnFull" type="button">Pantalla completa</button>
+    </div>
+  </header>
+
+  <main class="screen empty" id="bEmpty"><div><h2>Conectando con la sala…</h2><p id="emptyMsg"></p></div></main>
+
+  <main class="screen b-lobby hidden" id="bLobby">
+    <h1>Entra desde tu laptop o celular<span id="lobbyUrl"></span></h1>
+    <div class="crowd" id="bCrowd"></div>
+    <div class="lobby-foot"><span class="vote-big" id="bCount">0</span><span>jugadores listos</span></div>
+  </main>
+
+  <main class="screen b-round hidden" id="bRound">
+    <section class="panel question" id="question">
+      <div class="timer" id="timer"><b id="timerSec">25</b></div>
+      <div class="q-text">
+        <div class="q-meta"><span class="steps" id="steps"></span><span id="qNum"></span><span class="q-tag" id="qTag"></span></div>
+        <h2 id="qTitle"></h2>
+        <p class="q-prompt" id="qPrompt"></p>
+      </div>
+      <pre class="code-block hidden" id="qCode"></pre>
+    </section>
+    <section class="options" id="options"></section>
+    <aside class="panel side hidden" id="side"><h3>Top de la ronda</h3><ol class="rank-list" id="sideList"></ol></aside>
+    <section class="panel strip" id="strip"></section>
+  </main>
+
+  <main class="screen final hidden" id="bFinal">
+    <section class="final-side" style="grid-column:1 / -1;grid-template-rows:auto auto minmax(0,1fr)">
+      <div class="podium" id="podium"></div>
+      <div class="awards" id="awards"></div>
+      <ol class="rank-list" id="finalList"></ol>
+    </section>
+  </main>
+</div>
+
+<div class="modal-bg hidden" id="hostModal" role="dialog" aria-modal="true" aria-labelledby="hostTitle">
+  <div class="panel modal">
+    <h3 id="hostTitle">Controles del presentador</h3>
+    <p>Escribe la clave de presentador para iniciar la partida, revelar resultados y pasar de ronda desde esta pantalla.</p>
+    <input class="field" id="inKey" type="password" autocomplete="off" placeholder="Clave de presentador">
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn" id="btnHostCancel" type="button">Cancelar</button>
+      <button class="btn primary" id="btnHostOk" type="button">Activar controles</button>
+    </div>
+  </div>
+</div>
+
+<script src="./config.js"></script>
+<script src="./engine.js"></script>
+<script src="./avatars.js"></script>
+<script src="./data/scenarios-fallback.js"></script>
+<script src="./arena-client.js"></script>
+<script src="./board.js"></script>
+</body>
+</html>
